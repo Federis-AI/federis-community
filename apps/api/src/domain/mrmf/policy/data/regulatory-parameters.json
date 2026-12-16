@@ -1,0 +1,11 @@
+{
+  "instrument": "RBI draft Guidance on Regulatory Principles for Model Risk Management, 2026 (released 24 June 2026)",
+  "retentionMinimumYears": {
+    "value": 10,
+    "citation": "§23: retain decommissioned model inventory for at least ten years from the later of decommissioning and the end of backup/benchmark use"
+  },
+  "validationReportCommitteeMonths": {
+    "value": 3,
+    "citation": "§33: place validation findings before the RMCB or its delegate within three months of validation completion"
+  }
+}

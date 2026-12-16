@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Federis mark</title>
+  <desc id="desc">Federis AI sovereign control-plane symbol: hexagonal governance boundary, audit ring, and controlled access crosshair.</desc>
+
+
+    <defs>
+      <linearGradient id="federis-mark-gradient" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#00D1FF" />
+        <stop offset="48%" stop-color="#00E5C7" />
+        <stop offset="100%" stop-color="#D89938" />
+      </linearGradient>
+      <filter id="federis-mark-gradient-soft-glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="2.5" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <g fill="none" stroke-linecap="round" opacity="1">
+      <circle cx="64" cy="64" r="51" stroke="url(#federis-mark-gradient)" stroke-width="4" opacity="0.34" />
+      <path d="M64 18 L103.84 41 L103.84 87 L64 110 L24.16 87 L24.16 41 Z"
+        stroke="url(#federis-mark-gradient)" stroke-width="8" stroke-linejoin="round" />
+      <path d="M46 64 H82 M64 46 V82"
+        stroke="#00E5C7" stroke-width="10" stroke-linejoin="round" />
+    </g>
+</svg>

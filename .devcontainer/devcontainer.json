@@ -1,0 +1,33 @@
+{
+  "name": "Federis AI",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "corepack enable && corepack prepare pnpm@10.13.1 --activate && pnpm install",
+  "forwardPorts": [4000, 5173, 5174, 5175],
+  "portsAttributes": {
+    "4000": {
+      "label": "Control-Plane API",
+      "onAutoForward": "notify"
+    },
+    "5173": {
+      "label": "Governed Chat Workspace (dev)",
+      "onAutoForward": "notify"
+    },
+    "5174": {
+      "label": "Admin Control Center",
+      "onAutoForward": "openBrowser"
+    },
+    "5175": {
+      "label": "Governed Chat Workspace (compose)",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "open-policy-agent.opa"
+      ]
+    }
+  }
+}

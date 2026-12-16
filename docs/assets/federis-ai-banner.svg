@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="title desc">
+  <title id="title">Federis AI: Enterprise AI, Sovereign by Design</title>
+  <desc id="desc">Federis AI logo. Enterprise AI, Sovereign by Design. Putting enterprises back in control of their AI. Five control gates: identity and RBAC, policy and residency, guardrails and PII shield, sovereign model routing, a WORM audit ledger, and Agent Studio.</desc>
+  <defs>
+    <linearGradient id="brand" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00D1FF" />
+      <stop offset="48%" stop-color="#00E5C7" />
+      <stop offset="100%" stop-color="#D89938" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.7">
+      <stop offset="0%" stop-color="#00E5C7" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#00E5C7" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="340" rx="16" fill="#050A0D" />
+  <rect width="1280" height="340" rx="16" fill="url(#glow)" />
+  <rect x="0.5" y="0.5" width="1279" height="339" rx="16" fill="none" stroke="#1B2A33" />
+
+  <!-- Federis mark (from federis-ai-logo-horizontal-dark.svg) -->
+  <g transform="translate(60 52) scale(1.05)" fill="none" stroke-linecap="round">
+    <circle cx="64" cy="64" r="51" stroke="url(#brand)" stroke-width="4" opacity="0.34" />
+    <path d="M64 18 L103.84 41 L103.84 87 L64 110 L24.16 87 L24.16 41 Z" stroke="url(#brand)" stroke-width="8" stroke-linejoin="round" />
+    <path d="M46 64 H82 M64 46 V82" stroke="#00E5C7" stroke-width="10" stroke-linejoin="round" />
+  </g>
+
+  <g font-family="'Avenir Next', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="214" y="122" fill="#EAF2F8" font-size="60" font-weight="800" letter-spacing="-0.5">Federis AI</text>
+    <text x="217" y="166" fill="#00E5C7" font-size="28" font-weight="800" letter-spacing="-0.2">Enterprise AI, Sovereign by Design.</text>
+    <text x="1216" y="74" text-anchor="end" fill="#00E5C7" font-size="13" font-weight="700" letter-spacing="4">AUDITABLE · AIR-GAPPED · SOVEREIGN</text>
+
+    <text x="640" y="240" text-anchor="middle" fill="#EAF2F8" font-size="34" font-weight="700" letter-spacing="-0.2">Putting Enterprises Back in Control of Their AI</text>
+
+    <g font-size="14" font-weight="600" fill="#CFE3EC" text-anchor="middle">
+      <rect x="64" y="272" width="150" height="36" rx="18" fill="#0C171D" stroke="#00D1FF" stroke-opacity="0.45" />
+      <text x="139" y="295">Identity &amp; RBAC</text>
+      <rect x="239" y="272" width="170" height="36" rx="18" fill="#0C171D" stroke="#00D1FF" stroke-opacity="0.45" />
+      <text x="324" y="295">Policy &amp; Residency</text>
+      <rect x="434" y="272" width="200" height="36" rx="18" fill="#0C171D" stroke="#00E5C7" stroke-opacity="0.45" />
+      <text x="534" y="295">Guardrails &amp; PII Shield</text>
+      <rect x="659" y="272" width="205" height="36" rx="18" fill="#0C171D" stroke="#00E5C7" stroke-opacity="0.45" />
+      <text x="761.5" y="295">Sovereign Model Routing</text>
+      <rect x="889" y="272" width="175" height="36" rx="18" fill="#0C171D" stroke="#D89938" stroke-opacity="0.55" />
+      <text x="976.5" y="295">WORM Audit Ledger</text>
+      <rect x="1089" y="272" width="125" height="36" rx="18" fill="#0C171D" stroke="#D89938" stroke-opacity="0.55" />
+      <text x="1151.5" y="295">Agent Studio</text>
+    </g>
+  </g>
+</svg>

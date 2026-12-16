@@ -1,0 +1,81 @@
+/* The console sidebar. The fixed positioning, width, collapse and phone slide-in
+   are on .sidebar in app.css; everything inside it is here. */
+
+.snav {
+  --snav-bg: var(--glass-bg);
+  --snav-border: var(--glass-border);
+  --snav-text: var(--text-primary);
+  --snav-text-2: var(--text-secondary);
+  --snav-muted: var(--text-muted);
+  --snav-hover: rgba(255, 255, 255, 0.05);
+  --snav-active-bg: rgba(6, 182, 212, 0.12);
+  --snav-active: var(--accent-cyan);
+  --snav-chip: rgba(255, 255, 255, 0.05);
+  background: var(--snav-bg);
+  color: var(--snav-text);
+  min-height: 0;
+}
+body.light-theme .snav {
+  --snav-bg: #fbfbfc;
+  --snav-border: #e4e8e6;
+  --snav-text: #17211f;
+  --snav-text-2: #4f555c;
+  --snav-muted: #7c838b;
+  --snav-hover: #f0f2f4;
+  --snav-active-bg: #e9f3f0;
+  --snav-active: #16806b;
+  --snav-chip: #f1f4f3;
+}
+
+/* Brand */
+.snav__brand { display: flex; align-items: center; gap: 10px; height: var(--header-height); padding: 0 18px; flex-shrink: 0; border-bottom: 1px solid var(--snav-border); background: var(--snav-bg); }
+body.light-theme .snav__brand { background: #fff; }
+.snav__mark { width: 30px; height: 30px; flex-shrink: 0; display: block; }
+.snav__name { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.2px; color: var(--snav-text); }
+
+.snav__avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700; color: var(--snav-active); background: var(--snav-active-bg); border: 1px solid var(--snav-border); flex-shrink: 0; }
+.snav__avatar--user { color: var(--snav-text-2); background: color-mix(in srgb, var(--snav-chip) 55%, var(--snav-bg)); }
+
+/* Quick find */
+.snav__search { position: relative; display: flex; align-items: center; gap: 8px; margin: 14px 12px 6px; padding: 0 10px; height: 34px; border: 1px solid var(--snav-border); border-radius: 9px; background: var(--snav-bg); color: var(--snav-muted); flex-shrink: 0; transition: border-color 0.15s, box-shadow 0.15s; }
+.snav__search:focus-within { border-color: var(--snav-active); box-shadow: 0 0 0 3px var(--snav-active-bg); }
+.snav__search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--snav-text); font: inherit; font-size: 0.82rem; }
+.snav__kbd { font: inherit; font-size: 0.68rem; color: var(--snav-muted); border: 1px solid var(--snav-border); border-radius: 4px; padding: 0 5px; line-height: 16px; background: var(--snav-chip); }
+.snav__clear { display: inline-flex; border: 0; background: none; color: var(--snav-muted); cursor: pointer; padding: 2px; border-radius: 4px; }
+.snav__clear:hover { color: var(--snav-text); background: var(--snav-hover); }
+
+/* Pages */
+.snav__nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 4px 10px 12px; }
+.snav__group { padding-top: 6px; }
+.snav__group-label { margin: 0; padding: 8px 8px 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--snav-muted); }
+
+.snav__link { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 12px; margin: 1px 0; border-radius: 8px; color: var(--snav-text-2); text-decoration: none; font-size: 0.84rem; font-weight: 500; line-height: 1.3; cursor: pointer; }
+.snav__link:hover { background: var(--snav-hover); color: var(--snav-text); }
+.snav__link:focus-visible { outline: 2px solid var(--snav-active); outline-offset: -2px; }
+.snav__link[data-active="true"] { background: var(--snav-active-bg); color: var(--snav-active); font-weight: 600; }
+.snav__link[data-active="true"]::before { content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--snav-active); }
+.snav__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.snav__label { overflow-wrap: anywhere; font-size: 0.84rem; font-weight: 600; }
+.snav__hint { font-size: 0.7rem; font-weight: 400; color: var(--snav-muted); line-height: 1.3; }
+.snav__badge { flex-shrink: 0; font-size: 0.66rem; font-weight: 700; line-height: 16px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 999px; color: #fff; background: #dc2626; cursor: help; }
+.snav__badge--warn { background: #d97706; }
+.snav__empty { margin: 0; padding: 10px; font-size: 0.8rem; color: var(--snav-muted); }
+
+/* Who is signed in */
+.snav__footer { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--snav-border); flex-shrink: 0; background: var(--snav-bg); }
+body.light-theme .snav__footer { background: #fff; }
+.snav__user { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; flex: 1; }
+.snav__user strong { font-size: 0.82rem; color: var(--snav-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav__user .snav__role-pill { align-self: flex-start; margin-top: 3px; padding: 1px 9px; font-size: 0.68rem; font-weight: 600; line-height: 1.5; color: var(--snav-active); background: var(--snav-active-bg); border-radius: 999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav__exit { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--snav-border); border-radius: 8px; background: var(--snav-bg); color: var(--snav-text-2); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+.snav__exit:hover { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+
+/* The signed-in person opens their profile */
+.snav__me { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.snav__me:hover { background: color-mix(in srgb, var(--snav-hover) 45%, transparent); }
+.snav__me:focus-visible { outline: 2px solid var(--snav-active); outline-offset: 1px; }
+
+/* Collapse the sidebar: at the right of the title */
+.snav__collapse { margin-left: auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--snav-muted); cursor: pointer; flex-shrink: 0; }
+.snav__collapse:hover { background: var(--snav-hover); color: var(--snav-text); }
+.snav__collapse:focus-visible { outline: 2px solid var(--snav-active); outline-offset: 1px; }

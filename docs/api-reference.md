@@ -1,0 +1,113 @@
+# Federis AI API Reference
+
+Federis AI exposes control-plane orchestration, governance, audit, API key management, and OpenAI-compatible inference routes on port `4000` by default.
+
+All `/v1/*` compatibility routes pass through the same policy, sovereignty, guardrail, hallucination-shield, and tamper-evident audit pipeline as native `/api/query` requests—they do not act as an unauthenticated model proxy.
+
+Examples use the demo user `admin-fc28dc13` from the default `banking` dataset; in `local-demo` with auth disabled, the `Authorization` header can be left out.
+
+---
+
+## Core Control-Plane Endpoints
+
+| Area | Endpoint | Purpose |
+|---|---|---|
+| Health | `GET /health`, `GET /health/live`, `GET /health/ready` | Process liveness and integration readiness |
+| Bootstrap & Overview | `GET /api/bootstrap`, `GET /api/control-center` | System snapshot, security posture, deployment profile |
+| Governed Query | `POST /api/query` | Full pipeline execution (policy, sovereignty, RAG, inference, guardrails, audit) |
+| Audit & Verification | `GET /api/audit`, `GET /api/audit/export`, `POST /api/admin/audit/archive/run`, `POST /api/admin/audit/archive/verify` | Filtered hash-chained audit ledger and WORM archive verification |
+| Metrics | `GET /api/metrics` | Request, refusal, policy, and circuit-breaker metrics |
+| Ingestion | `POST /api/admin/document-sources`, `POST /api/admin/ingestion/jobs`, `POST /api/admin/ingestion/jobs/run-next` | Corpus registration and ingestion execution |
+| Model Governance | `POST /api/admin/model-releases`, `PATCH /api/admin/model-releases/:releaseId`, `GET /api/admin/runtime/vllm/models` | Release plans, approvals, and vLLM catalog discovery |
+| Readiness & Ops | `GET /api/admin/readiness-gaps`, `POST /api/admin/readiness-remediations`, `POST /api/admin/devops/checks` | Operational readiness tracking and DevOps validation evidence |
+| Developer Portal | `GET /api/developer/portal` | App onboarding, scopes, model instances, SDK snippets |
+
+---
+
+## OpenAI-Compatible Endpoints (`/v1/*`)
+
+### Field Mapping
+
+| OpenAI-compatible field | Federis control-plane mapping |
+|---|---|
+| `model` | `requestedModel` (validated against approved catalog) |
+| `messages` | Normalized governed prompt with role context |
+| `input` | Embedding adapter input |
+| `user` | Subject/operator identifier when using API-key auth |
+| `x-federis-target-region` | `targetRegion` override |
+| `x-federis-classification` | `requestedClassification` override |
+| `x-federis-routing-mode` | `PINNED` (default) or `AUTO` |
+| `x-federis-release-mode` | `INTERNAL` (default), `CUSTOMER_FACING`, or `REGULATED_ACTION` |
+| `x-federis-approval-id` | Required for customer-facing and regulated release modes |
+
+### `GET /v1/models`
+
+Requires `model:invoke` scope (API key) or valid Keycloak JWT. Returns the approved catalog models the caller may use and a configured runtime can serve:
+
+```bash
+curl -sS http://localhost:4000/v1/models \
+  -H "Authorization: Bearer $FEDERIS_API_KEY"
+```
+
+### `POST /v1/chat/completions`
+
+Requires `query:run` scope (API key) or valid Keycloak JWT:
+
+```bash
+curl -sS http://localhost:4000/v1/chat/completions \
+  -H "Authorization: Bearer $FEDERIS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "federis-secure-mini",
+    "user": "admin-fc28dc13",
+    "messages": [
+      { "role": "user", "content": "Summarize UPI fraud controls without exposing customer account numbers." }
+    ]
+  }'
+```
+
+### `POST /v1/embeddings`
+
+Requires `embedding:create` scope (API key) or valid Keycloak JWT. Routes through deterministic local embeddings in `local-demo` or an external HTTP embedding adapter when `FEDERIS_EMBEDDING_PROVIDER_MODE=http`:
+
+```bash
+curl -sS http://localhost:4000/v1/embeddings \
+  -H "Authorization: Bearer $FEDERIS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "federis-embedding-local",
+    "user": "admin-fc28dc13",
+    "input": ["sovereign control plane", "audit trail"]
+  }'
+```
+
+Response headers always include `x-federis-trace-id` and `x-federis-request-id` for trace correlation in `/api/audit`.
+
+---
+
+## API Key Management (`/api/auth/api-keys`)
+
+Authenticated routes requiring PostgreSQL persistence (`FEDERIS_CONTROL_PLANE_STORE_MODE=postgres`), valid tenant context, and administrative or developer RBAC roles:
+
+- `POST /api/auth/api-keys` — Create a key (`key_name`, `tier`: `STANDARD | PREMIUM | ENTERPRISE`, `scopes`, optional `expires_in_days` / `rotation_interval_days`). Raw key material is displayed only once at creation.
+- `GET /api/auth/api-keys` — List keys scoped to the authenticated user and tenant.
+- `GET /api/auth/api-keys/:key_id` — Inspect metadata and usage for a key owned by the authenticated user and tenant.
+- `POST /api/auth/api-keys/:key_id/rotate` — Issue a replacement key and revoke the previous credential.
+- `DELETE /api/auth/api-keys/:key_id` — Revoke an active key with audit reason.
+- `GET /api/auth/api-keys/stats` — Retrieve tenant-scoped key usage metrics.
+
+### Authentication & Error Envelopes
+
+Supported credential headers on `/v1/*`:
+
+- `Authorization: Bearer <Keycloak JWT>`
+- `Authorization: Bearer federis_*` / `Authorization: ApiKey federis_*` / `x-federis-api-key: federis_*`
+
+| HTTP | Code | Meaning |
+|---|---|---|
+| `400` | `invalid_request` / `invalid_header` | Malformed request body or override headers |
+| `400` | `user_context_required` / `unknown_user` | Missing or unrecognized operator identifier |
+| `401` | `authentication_required` / `api_key_authentication_failed` | Missing, expired, or invalid credential |
+| `403` | `subject_mismatch` / `api_key_authentication_failed` | Token subject mismatch or insufficient API key scope |
+| `429` | `rate_limit_exceeded` | Request or token quota exceeded |
+| `503` | `DATABASE_UNAVAILABLE` | PostgreSQL pool unavailable for persistence-backed endpoints |

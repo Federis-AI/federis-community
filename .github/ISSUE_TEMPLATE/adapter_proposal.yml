@@ -1,0 +1,40 @@
+name: Adapter Proposal
+description: Propose a new inference, guardrail, retrieval, identity, or policy adapter
+title: "[Adapter]: "
+labels: ["adapter", "enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Adapter Category
+      options:
+        - Inference Runtime (e.g., Ollama, SGLang, TGI)
+        - Retrieval / Vector Store (e.g., pgvector, Weaviate, Elasticsearch)
+        - Guardrails / PII / Safety (e.g., Llama Guard, NeMo, Presidio)
+        - Policy Engine / OPA Starter Pack (e.g., EU AI Act, HIPAA, DPDP)
+        - Observability / Audit Sink
+        - Deployment / Helm / Operator
+    validations:
+      required: true
+  - type: input
+    id: target_system
+    attributes:
+      label: Upstream Project / System Name
+      placeholder: "e.g., Ollama, pgvector, Llama Guard 3"
+    validations:
+      required: true
+  - type: textarea
+    id: integration_design
+    attributes:
+      label: Domain Port & Configuration Design
+      description: Describe the adapter interface, required environment variables, fail-closed posture, and local test strategy (mock/container).
+    validations:
+      required: true
+  - type: checkboxes
+    id: license_check
+    attributes:
+      label: Dependency License Check
+      options:
+        - label: Any new runtime npm dependency is permissive (Apache-2.0 / MIT / BSD / ISC) and passes `pnpm license:check` (zero GPL/AGPL/SSPL).
+          required: true
+        - label: I would like to implement this adapter (contributed under `Apache-2.0`).

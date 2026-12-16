@@ -1,0 +1,19 @@
+# Pre-built multi-arch Community GHCR images (~20s startup, no local build).
+# Usage: docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up
+services:
+  api:
+    image: ghcr.io/federis-ai/api:${FEDERIS_IMAGE_TAG:-latest}
+
+  web:
+    image: ghcr.io/federis-ai/admin:${FEDERIS_IMAGE_TAG:-latest}
+
+  chat:
+    image: ghcr.io/federis-ai/chat:${FEDERIS_IMAGE_TAG:-latest}
+
+  inference-gateway:
+    image: ghcr.io/federis-ai/inference-gateway:${FEDERIS_IMAGE_TAG:-latest}
+    environment:
+      PORT: 8081
+      HOST: 0.0.0.0
+    ports:
+      - "8081:8081"

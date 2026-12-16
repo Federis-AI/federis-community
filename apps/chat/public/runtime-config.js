@@ -1,0 +1,1 @@
+window.__FEDERIS_RUNTIME_CONFIG__ = window.__FEDERIS_RUNTIME_CONFIG__ || {};

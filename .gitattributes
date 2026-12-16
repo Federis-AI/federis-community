@@ -1,0 +1,2 @@
+# The worktree coordination log contains internal operational history. Never export it.
+/checkpoint.md export-ignore

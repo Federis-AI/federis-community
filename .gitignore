@@ -1,0 +1,50 @@
+# Dependencies and build artifacts
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.DS_Store
+
+# Environment and credentials
+.env
+.env.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfstate*
+*.bak
+*.backup
+
+# Local runtime and test outputs
+.federis/
+apps/api/.federis/
+playwright-report
+test-results
+.playwright-mcp/
+console*.log
+tmp/
+
+# Secrets and certificates (directories & docs only)
+deploy/secrets/**/*
+deploy/mtls/**/*.key
+deploy/mtls/**/*.crt
+!deploy/secrets/**/
+!deploy/secrets/**/README.md
+!deploy/mtls/**/
+!deploy/mtls/**/README.md
+
+# Filled-in copies of secret-bearing templates and credential files
+*.tfvars
+!*.tfvars.example
+site.env
+cluster.env
+kubeconfig
+*.kubeconfig
+id_rsa*
+id_ed25519*
+*.jks
+credentials.json
+service-account*.json

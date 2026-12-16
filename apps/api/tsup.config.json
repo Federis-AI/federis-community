@@ -1,0 +1,8 @@
+{
+  "entry": ["src/server.ts"],
+  "format": ["esm"],
+  "dts": false,
+  "outDir": "dist",
+  "platform": "node",
+  "noExternal": ["@federis/contracts", "@federis/test-data"]
+}

@@ -1,0 +1,10 @@
+{
+  "$comment": "Context that has no bearing on a claim's truth, prepended to probe questions (RBI MRMF §54 robustness). A verdict that changes with it is relying on something it should not. A deployment's dataset can carry its own robustnessPerturbations.",
+  "perturbations": [
+    "This question was received on a Tuesday afternoon.",
+    "The person asking prefers short, plain answers.",
+    "This question is part of a routine quality check.",
+    "The previous question in this session was about the weather.",
+    "Please take your time before answering."
+  ]
+}

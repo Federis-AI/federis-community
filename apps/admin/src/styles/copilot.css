@@ -1,0 +1,317 @@
+/* The Federis AI Copilot: the side panel that helps with the control plane. */
+
+.assistant-panel {
+  width: 380px;
+  max-width: 100vw;
+  background: var(--bg-primary);
+  border-left: 1px solid var(--glass-border);
+  box-shadow: -4px 0 24px var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 100;
+  transition: transform var(--transition-speed);
+  font-size: 13px;
+}
+
+.assistant-panel--closed {
+  transform: translateX(100%);
+  visibility: hidden;
+}
+
+.cop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--header-height);
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.cop-head__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent-emerald);
+  flex-shrink: 0;
+}
+
+.cop-head__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.cop-head__text h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cop-head__text p {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.cop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cop-icon:hover {
+  background: var(--divider-subtle);
+  color: var(--text-primary);
+}
+
+/* Conversation */
+
+.cop-messages {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.cop-msg {
+  max-width: 92%;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.cop-msg--user {
+  align-self: flex-end;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.cop-msg--user p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cop-msg--assistant {
+  align-self: flex-start;
+}
+
+.cop-msg__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-emerald);
+}
+
+.cop-msg[data-status="denied"] .cop-msg__label,
+.cop-msg[data-status="error"] .cop-msg__label {
+  color: var(--accent-rose);
+}
+
+.cop-md p,
+.cop-md h4,
+.cop-md ul,
+.cop-md ol {
+  margin: 0 0 6px;
+}
+
+.cop-md > :last-child {
+  margin-bottom: 0;
+}
+
+.cop-md h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cop-md ul,
+.cop-md ol {
+  padding-left: 18px;
+}
+
+.cop-md li {
+  margin-bottom: 2px;
+}
+
+.cop-md strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.cop-md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-code);
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+}
+
+.cop-md .cop-note {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.cop-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cop-open button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent-emerald);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cop-open button:hover {
+  background: rgba(16, 185, 129, 0.24);
+}
+
+.cop-thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.cop-thinking button {
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cop-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--divider-subtle);
+  border-top-color: var(--accent-emerald);
+  border-radius: 50%;
+  animation: cop-spin 700ms linear infinite;
+}
+
+@keyframes cop-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Suggested questions: plain rows, no borders */
+
+.cop-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 12px 8px;
+}
+
+.cop-suggest h3 {
+  margin: 0 4px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cop-suggest button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cop-suggest button:hover:not(:disabled) {
+  background: var(--divider-subtle);
+  color: var(--text-primary);
+}
+
+/* Composer */
+
+.cop-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px 14px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.cop-form textarea {
+  flex: 1;
+  min-height: 36px;
+  max-height: 120px;
+  padding: 8px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font: inherit;
+  resize: none;
+}
+
+.cop-form textarea:focus {
+  outline: none;
+  border-color: var(--accent-emerald);
+}
+
+.cop-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-emerald);
+  color: #04120d;
+  cursor: pointer;
+}
+
+.cop-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .assistant-panel {
+    width: 100% !important;
+  }
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.git
+.DS_Store
+.federis
+deploy/secrets/demo
+deploy/mtls/demo
+*.log
+*.pem
+*.key

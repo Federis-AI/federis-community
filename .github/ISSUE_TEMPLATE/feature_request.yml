@@ -1,0 +1,25 @@
+name: Feature Request
+description: Suggest an improvement or new capability for Federis AI
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the governance, sovereignty, guardrail, observability, or deployment challenge.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should Federis AI address this? Reference relevant contracts or domain ports if known.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution Interest
+      options:
+        - label: I am interested in submitting a PR for this feature.

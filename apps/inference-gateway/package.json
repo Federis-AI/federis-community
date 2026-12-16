@@ -1,0 +1,31 @@
+{
+  "name": "@federis/inference-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsup src/server.ts --format esm --dts --out-dir dist",
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "lint": "eslint src test",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.3.0",
+    "@federis/aws-sigv4": "workspace:*",
+    "@federis/contracts": "workspace:*",
+    "esbuild": "^0.28.1",
+    "fastify": "^5.12.3",
+    "redis": "^4.7.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.5.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.13",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.0"
+  },
+  "license": "Apache-2.0"
+}

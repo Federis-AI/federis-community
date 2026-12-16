@@ -1,0 +1,123 @@
+{
+  "$comment": "Who must hear about a governance event. A rule matches when the event type is listed (or no types are listed) and at least one condition holds (or none are given). Roles of every matching rule are combined; events no rule matches go to defaultRoles. MODEL_OWNER is resolved to the model's owner user. customer-handoff roles should match the control profile's humanHandoff.handlerRoles. Rules that ask someone to act (a business case or approval awaiting a decision, validation work) route to the role that acts.",
+  "rules": [
+    {
+      "name": "admission-decision",
+      "whenAny": [{ "field": "admissionDecision", "present": true }],
+      "roles": ["RMCB_ADMIN", "MODEL_OWNER", "COMPLIANCE"]
+    },
+    {
+      "name": "validation-outcome",
+      "eventTypes": ["VALIDATION_MUTATED"],
+      "whenAny": [
+        { "field": "status", "in": ["ACCEPTED", "CONDITIONAL_ACCEPTANCE", "REJECTED"] },
+        { "field": "reportStatus", "in": ["ACCEPTED", "CONDITIONAL_ACCEPTANCE", "REJECTED"] }
+      ],
+      "roles": ["RMCB_ADMIN", "MODEL_OWNER", "MODEL_VALIDATOR", "COMPLIANCE"]
+    },
+    {
+      "name": "monitoring-breach",
+      "eventTypes": ["MONITORING_MUTATED"],
+      "whenAny": [{ "field": "containmentStatus", "present": true }],
+      "roles": ["RMCB_ADMIN", "MODEL_OWNER", "COMPLIANCE"]
+    },
+    {
+      "name": "exception",
+      "whenAny": [{ "field": "requestType", "in": ["EXCEPTION_APPROVAL"] }],
+      "roles": ["RMCB_ADMIN", "MODEL_OWNER", "COMPLIANCE"]
+    },
+    {
+      "name": "decommission",
+      "whenAny": [
+        { "field": "lifecycleState", "in": ["DECOMMISSIONED"] },
+        { "field": "requestType", "in": ["DECOMMISSIONING"] }
+      ],
+      "roles": ["RMCB_ADMIN", "MODEL_OWNER", "COMPLIANCE"]
+    },
+    {
+      "name": "customer-handoff",
+      "eventTypes": ["HUMANHANDOFF_MUTATED"],
+      "whenAny": [{ "field": "escalationStatus", "in": ["PENDING"] }],
+      "roles": ["COMPLIANCE", "PLATFORM_ADMIN"]
+    },
+    {
+      "name": "answer-held-for-review",
+      "eventTypes": ["RESPONSEREVIEW_MUTATED"],
+      "whenAny": [{ "field": "reviewStatus", "in": ["QUEUED"] }],
+      "roles": ["COMPLIANCE", "PLATFORM_ADMIN"]
+    },
+    {
+      "name": "business-case-awaiting-decision",
+      "eventTypes": ["LIFECYCLERECORD_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["PROPOSED"] }],
+      "roles": ["RMCB_ADMIN"]
+    },
+    {
+      "name": "business-case-decided",
+      "eventTypes": ["LIFECYCLERECORD_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["APPROVED", "REJECTED"] }],
+      "roles": ["MODEL_OWNER", "COMPLIANCE"]
+    },
+    {
+      "name": "validation-work",
+      "eventTypes": ["VALIDATION_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["PLANNED", "IN_PROGRESS", "FINDINGS_REVIEW", "REPORT_DRAFTING", "SUBMISSION_READY", "SUBMITTED"] }],
+      "roles": ["MODEL_VALIDATOR"]
+    },
+    {
+      "name": "approval-awaiting-decision",
+      "eventTypes": ["APPROVAL_MUTATED"],
+      "whenAny": [{ "field": "currentState", "in": ["ROUTING", "PENDING_APPROVAL", "UNDER_REVIEW"] }],
+      "roles": ["RMCB_ADMIN", "COMPLIANCE", "PLATFORM_ADMIN"]
+    },
+    {
+      "name": "framework-proof-awaiting-verification",
+      "eventTypes": ["FRAMEWORKAPPROVAL_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["AWAITING_VERIFICATION"] }],
+      "roles": ["RMCB_ADMIN"]
+    },
+    {
+      "name": "framework-awaiting-approval",
+      "eventTypes": ["FRAMEWORKAPPROVAL_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["VERIFIED"] }],
+      "roles": ["PLATFORM_ADMIN"]
+    },
+    {
+      "name": "framework-proof-returned",
+      "eventTypes": ["FRAMEWORKAPPROVAL_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["PROOF_RETURNED"] }],
+      "roles": ["PLATFORM_ADMIN"]
+    },
+    {
+      "name": "framework-proof-withdrawn",
+      "eventTypes": ["FRAMEWORKAPPROVAL_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["PROOF_WITHDRAWN"] }],
+      "roles": ["RMCB_ADMIN"]
+    },
+    {
+      "name": "framework-review-due",
+      "eventTypes": ["FRAMEWORKREVIEWREMINDER_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["DUE_SOON", "OVERDUE"] }],
+      "roles": ["RMCB_ADMIN", "PLATFORM_ADMIN", "COMPLIANCE"]
+    },
+    {
+      "name": "framework-published",
+      "eventTypes": ["FRAMEWORKAPPROVAL_MUTATED"],
+      "whenAny": [{ "field": "status", "in": ["PUBLISHED"] }],
+      "roles": ["COMPLIANCE", "PLATFORM_ADMIN", "RMCB_ADMIN"]
+    },
+    {
+      "name": "risk-appetite-awaiting-approval",
+      "eventTypes": ["RISK_MUTATED"],
+      "whenAny": [{ "field": "publicationStatus", "in": ["DRAFT"] }],
+      "roles": ["RMCB_ADMIN"]
+    },
+    {
+      "name": "risk-appetite-published",
+      "eventTypes": ["RISK_MUTATED"],
+      "whenAny": [{ "field": "publicationStatus", "in": ["PUBLISHED"] }],
+      "roles": ["COMPLIANCE", "PLATFORM_ADMIN", "RMCB_ADMIN"]
+    }
+  ],
+  "defaultRoles": ["COMPLIANCE"]
+}

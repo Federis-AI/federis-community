@@ -1,0 +1,144 @@
+{
+  "realm": "federis",
+  "enabled": true,
+  "displayName": "Federis AI",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "analyst_l2"
+      },
+      {
+        "name": "commander_ops"
+      },
+      {
+        "name": "policy_admin"
+      },
+      {
+        "name": "audit_officer"
+      },
+      {
+        "name": "intelligence_reviewer"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "federis-ai-api",
+      "name": "Federis AI API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "defaultClientScopes": [
+        "profile",
+        "email",
+        "roles"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "analyst_l2_india",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Anaya",
+      "lastName": "Sharma",
+      "email": "anaya.sharma@federis.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CHANGE_ME_LOCAL_DEMO_ONLY",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "analyst_l2"
+      ]
+    },
+    {
+      "username": "commander_ops",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vikram",
+      "lastName": "Rao",
+      "email": "vikram.rao@federis.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CHANGE_ME_LOCAL_DEMO_ONLY",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "commander_ops"
+      ]
+    },
+    {
+      "username": "policy_admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Meera",
+      "lastName": "Narayanan",
+      "email": "meera.narayanan@federis.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CHANGE_ME_LOCAL_DEMO_ONLY",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "policy_admin"
+      ]
+    },
+    {
+      "username": "audit_officer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Rahul",
+      "lastName": "Sen",
+      "email": "rahul.sen@federis.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CHANGE_ME_LOCAL_DEMO_ONLY",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "audit_officer"
+      ]
+    },
+    {
+      "username": "intelligence_reviewer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Dana",
+      "lastName": "Iyer",
+      "email": "dana.iyer@federis.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CHANGE_ME_LOCAL_DEMO_ONLY",
+          "temporary": true
+        }
+      ],
+      "realmRoles": [
+        "intelligence_reviewer"
+      ]
+    }
+  ]
+}

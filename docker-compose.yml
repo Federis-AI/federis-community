@@ -1,0 +1,86 @@
+services:
+  # Local-only database for the quickstart. Not published on a host port.
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: federis
+      POSTGRES_USER: federis
+      POSTGRES_PASSWORD: ${FEDERIS_POSTGRES_PASSWORD:-federis-local-only}
+    volumes:
+      - federis-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U federis -d federis"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot migration runner. Writes the API's own ledger
+  # (federis_schema_migrations), so it and the API's startup migration step
+  # never re-run each other's work; later runs apply only new migrations.
+  migrate:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: federis
+      PGDATABASE: federis
+      PGPASSWORD: ${FEDERIS_POSTGRES_PASSWORD:-federis-local-only}
+    volumes:
+      - ./apps/api/migrations:/migrations:ro
+      - ./scripts/compose-migrate.sh:/compose-migrate.sh:ro
+    entrypoint: ["sh", "/compose-migrate.sh"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      FEDERIS_POSTGRES_URL: postgresql://federis:${FEDERIS_POSTGRES_PASSWORD:-federis-local-only}@postgres:5432/federis
+      FEDERIS_API_HOST: 0.0.0.0
+      FEDERIS_API_PORT: 4000
+      FEDERIS_RATE_LIMIT_WINDOW_MS: 60000
+      FEDERIS_RATE_LIMIT_MAX: 20
+      FEDERIS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175
+      FEDERIS_ENABLE_DEMO_FAILURES: "true"
+      FEDERIS_DEMO_DATASET: banking
+      FEDERIS_REQUIRE_SECURE_BOOTSTRAP: "true"
+      FEDERIS_DEPLOYMENT_PROFILE: local-demo
+      FEDERIS_ALLOWED_PRIVATE_HOST_SUFFIXES: .internal,.local,.cluster.local
+      FEDERIS_AUDIT_VAULT_MODE: memory
+      FEDERIS_AUDIT_VAULT_DIR: .federis/audit-vault
+      FEDERIS_AUDIT_VAULT_ANCHOR_INTERVAL: 1
+    ports:
+      - "4000:4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    environment:
+      VITE_FEDERIS_API_BASE_URL: http://localhost:4000
+      VITE_FEDERIS_AUTH_MODE: disabled
+    depends_on:
+      - api
+    ports:
+      - "5174:5173"
+
+  chat:
+    build:
+      context: .
+      dockerfile: apps/chat/Dockerfile
+    environment:
+      VITE_FEDERIS_API_BASE_URL: http://localhost:4000
+      VITE_FEDERIS_AUTH_MODE: disabled
+    depends_on:
+      - api
+    ports:
+      - "5175:5175"
+
+volumes:
+  federis-postgres:

@@ -1,0 +1,4 @@
+# Path-scoped, time-bounded vulnerability exceptions for Trivy filesystem scans.
+# Each entry names its CVE, the paths it covers, an expiry date and why it
+# does not apply. There are none at present.
+vulnerabilities: []

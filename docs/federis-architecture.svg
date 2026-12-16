@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1200" viewBox="0 0 1680 1200" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0F766E"/></marker></defs>
+<rect width="1680" height="1200" fill="#F8FAFC"/>
+<text x="40" y="58" font-size="30" font-weight="800" fill="#0F172A" text-anchor="start">Federis AI · control-plane architecture</text>
+<text x="40" y="88" font-size="16" font-weight="400" fill="#475569" text-anchor="start">Every request passes one governed pipeline. External services run separately, behind adapter interfaces.</text>
+<rect x="1244" y="46" width="194" height="30" rx="15" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="1341" y="66" font-size="13" font-weight="600" fill="#0F172A" text-anchor="middle">Community (Apache-2.0)</text>
+<rect x="1452" y="46" width="188" height="30" rx="15" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1546" y="66" font-size="13" font-weight="600" fill="#B45309" text-anchor="middle">Enterprise (not included)</text>
+<rect x="40" y="116" width="1600" height="150" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="64" y="148" font-size="13" font-weight="700" fill="#0F766E" text-anchor="start" letter-spacing="1.5">1 · CLIENTS</text>
+<rect x="64" y="160" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="86" y="194" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Admin Console</text>
+<text x="86" y="220" font-size="14" font-weight="400" fill="#475569" text-anchor="start">apps/admin · Enterprise pages shown locked</text>
+<rect x="458" y="160" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="480" y="194" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Chat Workspace</text>
+<text x="480" y="220" font-size="14" font-weight="400" fill="#475569" text-anchor="start">apps/chat · governed chat with citations</text>
+<rect x="852" y="160" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="874" y="194" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Applications and SDKs</text>
+<text x="874" y="220" font-size="14" font-weight="400" fill="#475569" text-anchor="start">OpenAI-compatible /v1 API</text>
+<rect x="1246" y="160" width="370" height="86" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1268" y="194" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Agent Studio</text>
+<text x="1268" y="220" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Enterprise · governed agent workflows</text>
+<line x1="840" y1="268" x2="840" y2="318" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<text x="856" y="298" font-size="14" font-weight="600" fill="#0F766E" text-anchor="start">HTTPS · Keycloak JWT or scoped API key</text>
+<rect x="40" y="320" width="1600" height="300" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="64" y="352" font-size="13" font-weight="700" fill="#0F766E" text-anchor="start" letter-spacing="1.5">2 · FEDERIS CONTROL PLANE · apps/api</text>
+<text x="1616" y="352" font-size="13" font-weight="600" fill="#475569" text-anchor="end">Fails closed · tenant-isolated · every step audited</text>
+<rect x="64" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="144.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 1</text>
+<text x="144.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Authenticate</text>
+<text x="144.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">tenant · clearance</text>
+<line x1="225" y1="412" x2="237" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="238" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="318.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 2</text>
+<text x="318.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Route model</text>
+<text x="318.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">catalog · pairing</text>
+<line x1="399" y1="412" x2="411" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="412" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="492.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 3</text>
+<text x="492.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Input guardrail</text>
+<text x="492.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">PII mask · injection</text>
+<line x1="573" y1="412" x2="585" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="586" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="666.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 4</text>
+<text x="666.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Model governance</text>
+<text x="666.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">lifecycle · approval</text>
+<line x1="747" y1="412" x2="759" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="760" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="840.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 5</text>
+<text x="840.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Policy</text>
+<text x="840.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">RBAC · ABAC · OPA</text>
+<line x1="921" y1="412" x2="933" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="934" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1014.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 6</text>
+<text x="1014.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Sovereignty</text>
+<text x="1014.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">region · egress</text>
+<line x1="1095" y1="412" x2="1107" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="1108" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1188.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 7</text>
+<text x="1188.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Budget + retrieval</text>
+<text x="1188.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">tokens · scoped RAG</text>
+<line x1="1269" y1="412" x2="1281" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="1282" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1362.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 8</text>
+<text x="1362.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Inference</text>
+<text x="1362.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">gateway · failover</text>
+<line x1="1443" y1="412" x2="1455" y2="412" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="1456" y="366" width="160" height="92" rx="10" fill="#ECFEFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1536.0" y="390" font-size="12" font-weight="800" fill="#0F766E" text-anchor="middle" letter-spacing="1">STEP 9</text>
+<text x="1536.0" y="415" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Verify + audit</text>
+<text x="1536.0" y="438" font-size="12.5" font-weight="400" fill="#475569" text-anchor="middle">hallucination · ledger</text>
+<rect x="64" y="482" width="370" height="116" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="86" y="516" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Policy and sovereignty engine</text>
+<text x="86" y="542" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Built-in rules or fail-closed OPA adapter,</text>
+<text x="86" y="564" font-size="14" font-weight="400" fill="#475569" text-anchor="start">region, classification and egress lanes</text>
+<rect x="458" y="482" width="370" height="116" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="480" y="516" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Guardrails engine</text>
+<text x="480" y="542" font-size="14" font-weight="400" fill="#475569" text-anchor="start">PII token vault, injection screening,</text>
+<text x="480" y="564" font-size="14" font-weight="400" fill="#475569" text-anchor="start">output review, hallucination shield</text>
+<rect x="852" y="482" width="370" height="116" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="874" y="516" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Model governance</text>
+<text x="874" y="542" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Model catalog, routing, approval gate.</text>
+<text x="874" y="564" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Lifecycle management is Enterprise</text>
+<rect x="1246" y="482" width="370" height="116" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="1268" y="516" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Audit vault</text>
+<text x="1268" y="542" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Append-only SHA-256 / HMAC chain,</text>
+<text x="1268" y="564" font-size="14" font-weight="400" fill="#475569" text-anchor="start">signed anchors, inference receipts</text>
+<line x1="249.0" y1="622" x2="249.0" y2="690" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="643.0" y1="622" x2="643.0" y2="690" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="1037.0" y1="622" x2="1037.0" y2="690" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="1431.0" y1="622" x2="1431.0" y2="690" stroke="#0F766E" stroke-width="2" marker-end="url(#ah)"/>
+<rect x="40" y="692" width="1600" height="262" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="64" y="724" font-size="13" font-weight="700" fill="#0F766E" text-anchor="start" letter-spacing="1.5">3 · EXTERNAL SERVICES · run separately, reached through adapters</text>
+<text x="1616" y="724" font-size="13" font-weight="600" fill="#475569" text-anchor="end">Typed adapter interfaces · explicit timeouts · swappable providers</text>
+<rect x="64" y="738" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="86" y="772" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Identity and policy</text>
+<text x="86" y="798" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Keycloak (OIDC / JWKS) · Open Policy Agent</text>
+<rect x="458" y="738" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="480" y="772" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Guardrail providers</text>
+<text x="480" y="798" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Microsoft Presidio · guard models</text>
+<rect x="852" y="738" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="874" y="772" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Search and retrieval</text>
+<text x="874" y="798" font-size="14" font-weight="400" fill="#475569" text-anchor="start">OpenSearch · Qdrant · Milvus · Solr</text>
+<rect x="1246" y="738" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="1268" y="772" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Inference gateway</text>
+<text x="1268" y="798" font-size="14" font-weight="400" fill="#475569" text-anchor="start">vLLM · Triton · Ray Serve · approved APIs</text>
+<rect x="64" y="842" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="86" y="876" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Data stores</text>
+<text x="86" y="902" font-size="14" font-weight="400" fill="#475569" text-anchor="start">PostgreSQL (RLS) · MongoDB · Redis</text>
+<rect x="458" y="842" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="480" y="876" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Observability</text>
+<text x="480" y="902" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Prometheus metrics · OTLP traces</text>
+<rect x="852" y="842" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="874" y="876" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Multimodal gateway</text>
+<text x="874" y="902" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Document and media extraction</text>
+<rect x="1246" y="842" width="370" height="86" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<text x="1268" y="876" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Audit anchoring</text>
+<text x="1268" y="902" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Filesystem · S3 Object Lock · HSM (EE)</text>
+<rect x="40" y="976" width="1600" height="150" rx="16" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text x="64" y="1008" font-size="13" font-weight="700" fill="#B45309" text-anchor="start" letter-spacing="1.5">4 · ENTERPRISE MODULES · commercial licence, not in this repository</text>
+<text x="1616" y="1008" font-size="13" font-weight="600" fill="#B45309" text-anchor="end">Available in the Enterprise Edition</text>
+<rect x="64" y="1024" width="370" height="82" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="86" y="1058" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">AI Studio and Trainer</text>
+<text x="86" y="1084" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Notebooks, datasets, fine-tuning</text>
+<rect x="458" y="1024" width="370" height="82" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="480" y="1058" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Cloud Fabric</text>
+<text x="480" y="1084" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Hardware inventory, reconciliation</text>
+<rect x="852" y="1024" width="370" height="82" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="874" y="1058" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Triton serving runtime</text>
+<text x="874" y="1084" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Triton serving image</text>
+<rect x="1246" y="1024" width="370" height="82" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1268" y="1058" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">Governance and operations</text>
+<text x="1268" y="1084" font-size="14" font-weight="400" fill="#475569" text-anchor="start">MRMF, model lifecycle, backup/DR, GitOps</text>
+<text x="40" y="1166" font-size="14" font-weight="600" fill="#475569" text-anchor="start">Federis AI Community Edition · Apache-2.0 (Enterprise modules not included)</text>
+<text x="1640" y="1166" font-size="14" font-weight="700" fill="#0F172A" text-anchor="end">Control plane enforces → Guardrails constrain → Observability proves</text>
+</svg>

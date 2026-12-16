@@ -1,0 +1,25 @@
+/* Locked page shown in place of an Enterprise Edition console page. */
+.ee-locked { display: flex; justify-content: center; padding: 48px 24px; }
+.ee-locked__card {
+  max-width: 560px; width: 100%; padding: 32px; text-align: left;
+  background: var(--surface-card); border: 1px solid var(--glass-border);
+  border-radius: var(--border-radius-lg); box-shadow: var(--glass-shadow);
+}
+.ee-locked__badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; margin-bottom: 16px;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: #8a5a10; background: rgba(216, 153, 56, 0.16); border: 1px solid rgba(216, 153, 56, 0.45); border-radius: 999px;
+}
+.ee-locked__title { margin: 0 0 8px; font-size: 1.4rem; color: var(--text-primary); }
+.ee-locked__summary { margin: 0 0 20px; color: var(--text-secondary); line-height: 1.55; }
+.ee-locked__note { margin: 0 0 24px; font-size: 0.88rem; color: var(--text-muted); line-height: 1.55; }
+.ee-locked__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ee-locked__link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--border-radius-sm);
+  font-weight: 600; text-decoration: none; color: #fff; background: var(--accent-indigo);
+}
+.ee-locked__back {
+  padding: 8px 14px; border-radius: var(--border-radius-sm); font-weight: 600; cursor: pointer;
+  color: var(--text-primary); background: transparent; border: 1px solid var(--glass-border);
+}
+.snav__badge--ee { color: #8a5a10; background: rgba(216, 153, 56, 0.2); }
