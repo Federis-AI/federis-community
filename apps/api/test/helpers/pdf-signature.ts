@@ -7,6 +7,9 @@ import forge from "node-forge";
 // cover every byte outside its own placeholder, the digest must match, and the
 // RSA signature must verify under the embedded certificate.
 
+// @types/node-forge does not declare the options form of fromDer.
+const fromDer = forge.asn1.fromDer as unknown as (bytes: forge.util.ByteStringBuffer, options: { parseAllBytes: boolean }) => forge.asn1.Asn1;
+
 export type PdfSignatureCheck = {
   byteRange: [number, number, number, number];
   coversWholeFile: boolean;
@@ -23,8 +26,11 @@ export const checkPdfSignature = (pdf: Buffer): PdfSignatureCheck => {
   const byteRange = match.slice(1, 5).map(Number) as [number, number, number, number];
   const [a, b, c, d] = byteRange;
   const signed = Buffer.concat([pdf.subarray(a, a + b), pdf.subarray(c, c + d)]);
-  const hex = pdf.subarray(a + b, c).toString("latin1").replace(/[<>]/g, "").replace(/(00)+$/, "");
-  const p7 = forge.pkcs7.messageFromAsn1(forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(hex.length % 2 ? `${hex}0` : hex, "hex").toString("binary"))));
+  // The placeholder is padded with zeros after the signature. The DER length
+  // says where the signature ends; trimming zeros would also cut a signature
+  // whose own last byte is 00.
+  const padded = Buffer.from(pdf.subarray(a + b, c).toString("latin1").replace(/[<>]/g, ""), "hex").toString("binary");
+  const p7 = forge.pkcs7.messageFromAsn1(fromDer(forge.util.createBuffer(padded), { parseAllBytes: false }));
   const raw = p7.rawCapture as { authenticatedAttributes: forge.asn1.Asn1[]; signature: string; digestAlgorithm: string };
   const cert = (p7 as unknown as { certificates: forge.pki.Certificate[] }).certificates[0]!;
 

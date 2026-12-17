@@ -27,6 +27,13 @@ Signed-off-by: Your Name <your.email@example.com>
 
 By signing off, you certify under the DCO ([developercertificate.org](https://developercertificate.org/)) that you have the right to submit the work under `Apache-2.0`.
 
+CI checks every commit in a pull request: the sign-off email must match the commit's author email. To sign off commits you already made:
+
+```bash
+git rebase --signoff origin/main
+git push --force-with-lease
+```
+
 The commercially licensed Enterprise Edition is a separate product and is not developed in this repository (see [Enterprise Edition (not included)](README.md#enterprise-edition-not-included)). Its pages appear in the Admin Console as locked placeholders; contributions here should not add Enterprise features behind them.
 
 ---
@@ -59,7 +66,16 @@ Before opening a pull request, verify the quality and license gates pass locally
 ```bash
 pnpm check          # lint + typecheck + vitest + build
 pnpm license:check  # confirm zero GPL/AGPL/SSPL prod dependencies
+pnpm docs:check     # when you change Markdown: relative links and Mermaid diagrams
 ```
+
+### How a pull request gets merged
+
+1. Fork the repository, push a branch to your fork and open a pull request against `main`.
+2. Every CI check passes, on a branch that is up to date with `main`.
+3. A code owner ([`.github/CODEOWNERS`](.github/CODEOWNERS)) approves the latest push. A new push needs a new approval.
+4. Every review conversation is resolved.
+5. A maintainer merges by squash or rebase; `main` keeps a linear history.
 
 ---
 
