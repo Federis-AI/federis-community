@@ -1707,6 +1707,7 @@ export const buildPlatform = (options?: {
             migrationConnectionString: config.FEDERIS_POSTGRES_ADMIN_URL,
             sslMode: config.FEDERIS_POSTGRES_SSL_MODE,
             poolSize: config.FEDERIS_POSTGRES_POOL_SIZE,
+            connectTimeoutMs: config.FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS,
             spiffeMode: config.FEDERIS_WORKLOAD_IDENTITY_MODE === "spiffe",
             organizationTenantId: tenancyFromConfig(config).organizationTenantId,
             ...(config.FEDERIS_SERVICE_MTLS_CERT

@@ -53,6 +53,7 @@ import { LocalVllmDeploymentTarget } from "../infrastructure/local-vllm-deployme
 import { LocalGpuScheduler } from "../infrastructure/local-gpu-scheduling.js";
 import { DEFAULT_SERVING_NAMESPACE } from "../infrastructure/k8s-serving-helpers.js";
 import { installationTenant, PrincipalTenantRefusedError, requirePrincipalTenant, tenancyFromConfig } from "../infrastructure/organization-tenant.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 import {
   attestationDeployRefusal,
   businessCaseApprovalRefusal,
@@ -2064,6 +2065,7 @@ export const modelBuildRoutes: FastifyPluginAsync = async (app) => {
         const paged = paginate(visible, parsePage(query.page), parseLimit(query.limit, 20, 100));
         return reply.send({ productName: "Federis AI", operations: paged.items, total: paged.total, page: paged.page, limit: paged.limit, awaitingDecision });
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         request.log.error({ error }, "Failed to list model factory operations");
         return reply.status(500).send({ productName: "Federis AI", error: "Failed to load model factory operations." });
       }
@@ -2640,6 +2642,7 @@ export const modelBuildRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
+        if (isPostgresPoolTimeout(error)) throw error;
         request.log.error({ error, operationId: id }, "Failed to register completed model factory artifact");
         return reply.status(500).send({ productName: "Federis AI", error: error instanceof Error ? error.message : "Failed to register completed model artifact." });
       } finally {
@@ -2663,6 +2666,7 @@ export const modelBuildRoutes: FastifyPluginAsync = async (app) => {
           notifications: computeModelBuildNotifications(operations, principal)
         });
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         request.log.error({ error }, "Failed to fetch model build notifications");
         return reply.status(500).send({ productName: "Federis AI", error: "Failed to load notifications." });
       }

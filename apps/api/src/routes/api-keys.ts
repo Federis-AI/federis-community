@@ -13,6 +13,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod/v3';
+import { isPostgresPoolTimeout } from '../infrastructure/postgres-pool.js';
 import { APIKeyManager } from '../middleware/api-key-manager.js';
 
 // ============================================================================
@@ -114,6 +115,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         scopes: body.scopes
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to create API key',
@@ -174,6 +176,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         offset: query.offset
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to list API keys',
@@ -234,6 +237,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         recent_events: auditResult.rows
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to get API key details',
@@ -276,6 +280,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         warning: 'Save the new API key securely. It will not be shown again. Update your applications to use the new key.'
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to rotate API key',
@@ -315,6 +320,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         revoked_at: new Date().toISOString()
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to revoke API key',
@@ -342,6 +348,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         period_days: days
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to get usage statistics',
@@ -376,6 +383,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
         period_days: days
       });
     } catch (error: any) {
+      if (isPostgresPoolTimeout(error)) throw error;
       return reply.code(500).send({
         error: 'INTERNAL_ERROR',
         message: 'Failed to get security events',
