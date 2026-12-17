@@ -49,7 +49,7 @@ function RoleSelect({
   );
 }
 
-export function ModelRegistrySection({ ctx }: { ctx: IngestionContext }) {
+export function ModelRegistrySection({ ctx, revision, onSaved }: { ctx: IngestionContext; revision?: number; onSaved?: () => void }) {
   const { showToast, catalogModels } = ctx;
   const [modelRoleAssignment, setModelRoleAssignment] = useState<ModelRoleAssignment | null>(null);
   const [isSavingRoleAssignment, setIsSavingRoleAssignment] = useState(false);
@@ -70,7 +70,7 @@ export function ModelRegistrySection({ ctx }: { ctx: IngestionContext }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [revision]);
 
   const handleSaveModelRoleAssignment = async () => {
     setIsSavingRoleAssignment(true);
@@ -83,6 +83,7 @@ export function ModelRegistrySection({ ctx }: { ctx: IngestionContext }) {
       });
       setModelRoleAssignment(assignment);
       showToast("Model role assignment saved.", "success");
+      onSaved?.();
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Failed to save model role assignment.", "error");
     } finally {

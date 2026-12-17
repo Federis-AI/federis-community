@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod/v3";
 import { ModelRegisterRequestSchema, ModelUpdateRequestSchema, ModelRoleAssignmentUpdateRequestSchema, writesText } from "@federis/contracts";
 import { requireRoles } from "./access-control.js";
+import { KnowledgeEmbeddingError } from "../infrastructure/knowledge-embedding.js";
 import { installationTenant } from "../infrastructure/organization-tenant.js";
 
 // Admin surface for the Model Registry (spec: admin-configurable model
@@ -124,10 +125,23 @@ export async function modelRegistryAdminRoutes(app: FastifyInstance) {
       return reply.status(400).send({ productName: "Federis AI", error: parsed.error.message });
     }
 
-    const result = await module.service.setRoleAssignment(tenantId, parsed.data, request.user?.id);
-    if (!result.ok) {
-      return reply.status(400).send({ productName: "Federis AI", error: result.errors.join(" ") });
+    const knowledge = app.platform.knowledgeEmbedding;
+    const save = async () => {
+      const modelId = parsed.data.embeddingModelId;
+      const previous = await module.service.getRoleAssignment(tenantId);
+      const state = knowledge ? await knowledge.getState(tenantId, false) : undefined;
+      const changed = modelId !== undefined && (modelId !== (previous?.embeddingModelId ?? null) || modelId !== state?.selectedModelId);
+      const dimensions = knowledge && changed && modelId ? await knowledge.probe(tenantId, modelId) : null;
+      const result = await module.service.setRoleAssignment(tenantId, parsed.data, request.user?.id);
+      if (!result.ok) return reply.status(400).send({ productName: "Federis AI", error: result.errors.join(" ") });
+      if (knowledge && changed) await knowledge.selectModel(tenantId, modelId ?? null, dimensions, request.user?.id);
+      return reply.send({ productName: "Federis AI", assignment: result.assignment });
+    };
+    try {
+      return knowledge ? await knowledge.withWrite(tenantId, save) : await save();
+    } catch (error) {
+      if (error instanceof KnowledgeEmbeddingError) return reply.status(400).send({ error: error.message, code: error.code });
+      throw error;
     }
-    return reply.send({ productName: "Federis AI", assignment: result.assignment });
   });
 }

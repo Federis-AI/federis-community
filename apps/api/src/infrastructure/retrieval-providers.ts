@@ -10,6 +10,12 @@ import type {
   RetrievalSearchInput,
   RetrievalSearchMatch
 } from "../domain/ports.js";
+import {
+  NO_EMBEDDING_MODEL_MESSAGE,
+  type EmbeddingTarget,
+  type KnowledgeIndexStore,
+  type TenantEmbeddingResolver
+} from "./knowledge-embedding.js";
 
 type ProviderFetch = typeof fetch;
 
@@ -35,6 +41,12 @@ type OpenSearchProviderOptions = ExternalProviderOptions & {
   // Documents per _bulk request — keeps each request well inside the
   // request timeout and OpenSearch's request-size limit.
   bulkBatchSize?: number;
+  // Each tenant's own embedding model (knowledge-embedding.ts): ingestion
+  // and search use the model, index and vector size the tenant selected in
+  // the Model Registry instead of embeddingAdapter/index above. With no
+  // model selected, ingestion is refused and search is keyword-only,
+  // reported as degraded.
+  tenantEmbeddings?: TenantEmbeddingResolver;
 };
 
 // Never read back from the index: the vector is only used by the k-NN query
@@ -178,9 +190,9 @@ const buildMilvusFilter = (input: RetrievalSearchInput): string => {
   return clauses.join(" && ");
 };
 
-export class OpenSearchRetrievalProvider implements RetrievalProvider {
+export class OpenSearchRetrievalProvider implements RetrievalProvider, KnowledgeIndexStore {
   private readonly baseUrl: string;
-  private indexEnsured = false;
+  private readonly ensuredIndices = new Set<string>();
 
   constructor(private readonly options: OpenSearchProviderOptions) {
     this.baseUrl = normalizeBaseUrl(options.baseUrl);
@@ -201,13 +213,16 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
   // the mapping step rather than blocking ingestion, since search() itself
   // already tolerates a knn query failing (falls back to BM25-only
   // results via the merge in search()).
-  private async ensureIndex(): Promise<void> {
-    if (this.indexEnsured) {
+  private async ensureIndex(
+    index: string = this.options.index,
+    dimensions: number = this.options.vectorDimensions ?? 1536
+  ): Promise<void> {
+    if (this.ensuredIndices.has(index)) {
       return;
     }
     try {
       const response = await withTimeout(this.options.timeoutMs, (signal) =>
-        this.options.fetcher(`${this.baseUrl}/${encodeURIComponent(this.options.index)}`, {
+        this.options.fetcher(`${this.baseUrl}/${encodeURIComponent(index)}`, {
           method: "PUT",
           signal,
           headers: buildHeaders(this.options.apiKey),
@@ -217,7 +232,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
               properties: {
                 embedding: {
                   type: "knn_vector",
-                  dimension: this.options.vectorDimensions ?? 1536,
+                  dimension: dimensions,
                   method: {
                     name: "hnsw",
                     engine: "lucene",
@@ -233,7 +248,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
       // 400 is resource_already_exists_exception: the index is already there
       // (its mapping is never touched — a k-NN mapping can't be retrofitted).
       if (response.ok || response.status === 400) {
-        this.indexEnsured = true;
+        this.ensuredIndices.add(index);
       } else {
         this.options.onError?.("ensure-index", new Error(`OpenSearch index creation returned HTTP ${response.status}.`));
       }
@@ -319,12 +334,13 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
 
   private async runSearch(
     input: RetrievalSearchInput,
-    query: Record<string, unknown>
+    query: Record<string, unknown>,
+    index: string = this.options.index
   ): Promise<Array<{ document: DocumentRecord; score: number }>> {
     try {
       const response = await withTimeout(this.options.timeoutMs, (signal) =>
         this.options.fetcher(
-          `${this.baseUrl}/${encodeURIComponent(this.options.index)}/_search`,
+          `${this.baseUrl}/${encodeURIComponent(index)}/_search`,
           {
             method: "POST",
             signal,
@@ -404,13 +420,40 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
     };
   }
 
+  // The index and embedder this search uses: the tenant's own model when
+  // tenant embeddings are on, else this provider's fixed index and adapter.
+  private async searchTarget(
+    input: RetrievalSearchInput
+  ): Promise<{ index: string; adapter?: EmbeddingAdapter; dimensions?: number; degraded?: string }> {
+    if (!this.options.tenantEmbeddings) {
+      return {
+        index: this.options.index,
+        ...(this.options.embeddingAdapter ? { adapter: this.options.embeddingAdapter } : {}),
+        ...(this.options.vectorDimensions ? { dimensions: this.options.vectorDimensions } : {})
+      };
+    }
+    try {
+      const resolution = await this.options.tenantEmbeddings.resolve(requireTenantId(input.tenantId));
+      return resolution.read
+        ? { index: resolution.read.index, adapter: resolution.read.adapter, dimensions: resolution.read.dimensions }
+        : { index: resolution.keywordIndex, degraded: resolution.reason ?? NO_EMBEDDING_MODEL_MESSAGE };
+    } catch (error) {
+      this.options.onError?.("search", error);
+      return { index: this.options.index, degraded: "The knowledge base's embedding model could not be looked up." };
+    }
+  }
+
   async search(input: RetrievalSearchInput): Promise<RetrievalSearchMatch[]> {
+    const target = await this.searchTarget(input);
     // The sovereignty audit lookup is keyword-only: no embedding call.
-    const embeddingAdapter = input.purpose === "audit" ? undefined : this.options.embeddingAdapter;
+    const embeddingAdapter = input.purpose === "audit" ? undefined : target.adapter;
+    if (target.degraded && input.purpose !== "audit") {
+      input.onDegraded?.(`Keyword search only: ${target.degraded}`);
+    }
     if (!embeddingAdapter) {
       // No embedding adapter configured — pure BM25 keyword search,
       // unchanged from before hybrid search existed.
-      const matches = await this.runSearch(input, this.buildKeywordQuery(input, input.limit));
+      const matches = await this.runSearch(input, this.buildKeywordQuery(input, input.limit), target.index);
       return matches.map(({ document, score }) => ({
         document,
         score,
@@ -418,7 +461,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
       }));
     }
 
-    await this.ensureIndex();
+    await this.ensureIndex(target.index, target.dimensions);
 
     // Over-fetch each lane so the merge below has real candidates to
     // combine/rerank instead of two already-truncated top-N lists that
@@ -433,10 +476,13 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
     const runVectorLane = async (): Promise<Array<{ document: DocumentRecord; score: number }>> => {
       try {
         const [queryVector] = await embeddingAdapter.generateEmbeddings([input.question]);
-        return queryVector
-          ? await this.runSearch(input, this.buildKnnQuery(input, perLaneSize, queryVector))
-          : [];
+        if (!queryVector || !queryVector.every(Number.isFinite) || (target.dimensions && queryVector.length !== target.dimensions)) {
+          input.onDegraded?.("Keyword search only: the embedding model returned an invalid query vector.");
+          return [];
+        }
+        return await this.runSearch(input, this.buildKnnQuery(input, perLaneSize, queryVector), target.index);
       } catch {
+        input.onDegraded?.("Keyword search only: the embedding model did not answer.");
         // A query-embedding failure (provider down/timeout) degrades to
         // keyword-only for this request rather than failing retrieval
         // outright — same fail-open posture as runSearch() itself.
@@ -445,7 +491,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
     };
 
     const [keywordMatches, vectorMatches] = await Promise.all([
-      this.runSearch(input, this.buildKeywordQuery(input, perLaneSize)),
+      this.runSearch(input, this.buildKeywordQuery(input, perLaneSize), target.index),
       runVectorLane()
     ]);
 
@@ -482,11 +528,23 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
   // that needs a scroll/PIT cursor, which nothing here requires yet.
   private static readonly LIST_PAGE_SIZE = 10_000;
 
+  // The fixed index, and with tenant embeddings every model's index too.
+  private allIndicesPath(): string {
+    return this.options.tenantEmbeddings
+      ? `${encodeURIComponent(this.options.index)},${encodeURIComponent(this.options.index)}-*`
+      : encodeURIComponent(this.options.index);
+  }
+
+  private allIndicesQuery(): string {
+    return this.options.tenantEmbeddings ? "ignore_unavailable=true&allow_no_indices=true" : "";
+  }
+
   async listDocuments(): Promise<DocumentRecord[]> {
     try {
+      const query = this.allIndicesQuery();
       const response = await withTimeout(this.options.timeoutMs, (signal) =>
         this.options.fetcher(
-          `${this.baseUrl}/${encodeURIComponent(this.options.index)}/_search`,
+          `${this.baseUrl}/${this.allIndicesPath()}/_search${query ? `?${query}` : ""}`,
           {
             method: "POST",
             signal,
@@ -505,7 +563,11 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
       const payload = (await response.json()) as {
         hits?: { hits?: Array<{ _id?: string; _score?: number; _source?: unknown }> };
       };
-      return this.parseHits(payload.hits?.hits ?? []);
+      const documents = this.parseHits(payload.hits?.hits ?? []);
+      // During a model switch a document is in two indices: list it once.
+      return this.options.tenantEmbeddings
+        ? [...new Map(documents.map((document) => [JSON.stringify([document.tenantId, document.id]), document])).values()]
+        : documents;
     } catch {
       return [];
     }
@@ -513,9 +575,10 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
 
   async listDocumentsByParent(input: { tenantId: string; parentDocumentId: string; limit: number }): Promise<DocumentRecord[]> {
     try {
+      const { index } = await this.searchTarget({ tenantId: input.tenantId } as RetrievalSearchInput);
       const response = await withTimeout(this.options.timeoutMs, (signal) =>
         this.options.fetcher(
-          `${this.baseUrl}/${encodeURIComponent(this.options.index)}/_search`,
+          `${this.baseUrl}/${encodeURIComponent(index)}/_search`,
           {
             method: "POST",
             signal,
@@ -554,9 +617,114 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
     if (documents.length === 0) {
       return;
     }
+    if (this.options.tenantEmbeddings) {
+      // Each tenant's documents go to its own model's index (and, during a
+      // model switch, to the new model's index too). No model: refused.
+      const byTenant = new Map<string, DocumentRecord[]>();
+      for (const document of documents) {
+        const tenantId = requireTenantId(document.tenantId);
+        byTenant.set(tenantId, [...(byTenant.get(tenantId) ?? []), document]);
+      }
+      for (const [tenantId, tenantDocuments] of byTenant) {
+        const resolver = this.options.tenantEmbeddings;
+        const write = async () => {
+          const resolution = await resolver.resolve(tenantId);
+          if (resolution.write.length === 0) throw new Error(resolution.reason ?? NO_EMBEDDING_MODEL_MESSAGE);
+          for (const target of resolution.write) await this.indexDocuments(target, tenantDocuments);
+        };
+        if (resolver.withWrite) await resolver.withWrite(tenantId, write);
+        else await write();
+      }
+      return;
+    }
     const batchSize = Math.max(1, this.options.bulkBatchSize ?? 100);
     for (let start = 0; start < documents.length; start += batchSize) {
       await this.indexBatch(documents.slice(start, start + batchSize));
+    }
+  }
+
+  /** Embed with one model and write into its index (KnowledgeIndexStore). */
+  async indexDocuments(target: EmbeddingTarget, documents: DocumentRecord[]): Promise<void> {
+    const batchSize = Math.max(1, this.options.bulkBatchSize ?? 100);
+    for (let start = 0; start < documents.length; start += batchSize) {
+      await this.indexBatch(documents.slice(start, start + batchSize), target);
+    }
+  }
+
+  /** Every document of one tenant in one index. Throws when the index cannot be read. */
+  async listTenantDocuments(index: string, tenantId: string): Promise<DocumentRecord[]> {
+    await withTimeout(this.options.timeoutMs, (signal) =>
+      this.options.fetcher(`${this.baseUrl}/${encodeURIComponent(index)}/_refresh`, {
+        method: "POST",
+        signal,
+        headers: buildHeaders(this.options.apiKey)
+      })
+    ).catch(() => undefined);
+    type Page = { _scroll_id?: string; hits?: { hits?: Array<{ _id?: string; _source?: unknown }> }; _shards?: { failed?: number }; timed_out?: boolean };
+    let scrollId: string | undefined;
+    const documents: DocumentRecord[] = [];
+    try {
+      let response = await withTimeout(this.options.timeoutMs, (signal) =>
+        this.options.fetcher(`${this.baseUrl}/${encodeURIComponent(index)}/_search?scroll=2m`, {
+          method: "POST", signal, headers: buildHeaders(this.options.apiKey),
+          body: JSON.stringify({
+            size: 1000, sort: ["_doc"],
+            query: { bool: { filter: [{ term: { "tenantId.keyword": requireTenantId(tenantId) } }] } },
+            _source: { excludes: SOURCE_EXCLUDES }
+          })
+        })
+      );
+      if (response.status === 404) return [];
+      for (;;) {
+        if (!response.ok) throw new Error(`OpenSearch could not list documents in ${index} (HTTP ${response.status}).`);
+        const page = await response.json() as Page;
+        scrollId = page._scroll_id ?? scrollId;
+        if (page.timed_out || page._shards?.failed) throw new Error("OpenSearch returned an incomplete document snapshot.");
+        const hits = page.hits?.hits ?? [];
+        const parsed = this.parseHits(hits);
+        if (parsed.length !== hits.length || parsed.some((document) => document.tenantId !== tenantId)) {
+          throw new Error("OpenSearch returned invalid documents for the tenant snapshot.");
+        }
+        documents.push(...parsed);
+        if (hits.length === 0 || !scrollId) break;
+        response = await withTimeout(this.options.timeoutMs, (signal) =>
+          this.options.fetcher(`${this.baseUrl}/_search/scroll`, {
+            method: "POST", signal, headers: buildHeaders(this.options.apiKey),
+            body: JSON.stringify({ scroll: "2m", scroll_id: scrollId })
+          })
+        );
+      }
+      return documents;
+    } finally {
+      if (scrollId) await withTimeout(this.options.timeoutMs, (signal) =>
+        this.options.fetcher(`${this.baseUrl}/_search/scroll`, {
+          method: "DELETE", signal, headers: buildHeaders(this.options.apiKey),
+          body: JSON.stringify({ scroll_id: [scrollId] })
+        })
+      ).catch(() => undefined);
+    }
+  }
+
+  /** Delete one tenant's documents (and vectors) from one index. */
+  async deleteTenantDocuments(index: string, tenantId: string): Promise<void> {
+    const response = await withTimeout(this.options.timeoutMs, (signal) =>
+      this.options.fetcher(
+        `${this.baseUrl}/${encodeURIComponent(index)}/_delete_by_query?conflicts=proceed&refresh=true`,
+        {
+          method: "POST",
+          signal,
+          headers: buildHeaders(this.options.apiKey),
+          body: JSON.stringify({ query: { bool: { filter: [{ term: { "tenantId.keyword": tenantId } }] } } })
+        }
+      )
+    );
+    if (response.status === 404) return;
+    if (!response.ok) {
+      throw new Error(`OpenSearch could not delete the tenant's documents from ${index} (HTTP ${response.status}).`);
+    }
+    const result = await response.json() as { failures?: unknown[]; timed_out?: boolean; version_conflicts?: number };
+    if (result.timed_out || result.failures?.length || result.version_conflicts) {
+      throw new Error(`OpenSearch did not delete all tenant documents from ${index}.`);
     }
   }
 
@@ -564,23 +732,31 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
   // are rejected (mapping conflict, oversized field, ...), so the per-item
   // results are checked too — otherwise those documents would silently
   // never become searchable while the ingestion reports success.
-  private async indexBatch(documents: DocumentRecord[]): Promise<void> {
-    const embeddingAdapter = this.options.embeddingAdapter;
+  private async indexBatch(documents: DocumentRecord[], target?: EmbeddingTarget): Promise<void> {
+    const embeddingAdapter = target ? target.adapter : this.options.embeddingAdapter;
+    const indexName = target ? target.index : this.options.index;
     let embeddings: number[][] | undefined;
     if (embeddingAdapter) {
-      await this.ensureIndex();
+      await this.ensureIndex(indexName, target?.dimensions);
       embeddings = await embeddingAdapter.generateEmbeddings(
         documents.map((document) => `${document.title} ${document.body}`)
       );
       if (embeddings.length !== documents.length) {
         throw new Error("Embedding adapter returned an incomplete document vector set.");
       }
+      // A vector of another size would be rejected by (or corrupt) the
+      // model's index: never written.
+      if (target && embeddings.some((vector) => vector.length !== target.dimensions || !vector.every(Number.isFinite))) {
+        throw new Error(
+          `Embedding model ${target.modelId} returned vectors that are not ${target.dimensions}-dimensional; nothing was indexed.`
+        );
+      }
     }
 
     const ndjson = documents
       .flatMap((document, index) => [
         JSON.stringify({
-          index: { _index: this.options.index, _id: document.id }
+          index: { _index: indexName, _id: target ? JSON.stringify([requireTenantId(document.tenantId), document.id]) : document.id }
         }),
         JSON.stringify(
           embeddings ? { ...document, embedding: embeddings[index] } : document
@@ -630,7 +806,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
   async deleteBySourceId(sourceId: string): Promise<void> {
     const response = await withTimeout(this.options.timeoutMs, (signal) =>
       this.options.fetcher(
-        `${this.baseUrl}/${encodeURIComponent(this.options.index)}/_delete_by_query?conflicts=proceed`,
+        `${this.baseUrl}/${this.allIndicesPath()}/_delete_by_query?conflicts=proceed${this.options.tenantEmbeddings ? `&${this.allIndicesQuery()}` : ""}`,
         {
           method: "POST",
           signal,
@@ -729,7 +905,7 @@ export class OpenSearchRetrievalProvider implements RetrievalProvider {
     try {
       const response = await withTimeout(this.options.timeoutMs, (signal) =>
         this.options.fetcher(
-          `${this.baseUrl}/${encodeURIComponent(this.options.index)}/_count`,
+          `${this.baseUrl}/${this.allIndicesPath()}/_count${this.options.tenantEmbeddings ? `?${this.allIndicesQuery()}` : ""}`,
           {
             method: "POST",
             signal,

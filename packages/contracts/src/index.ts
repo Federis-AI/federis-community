@@ -552,6 +552,9 @@ export type SourceCitation = z.infer<typeof SourceCitationSchema>;
 
 export const RetrievalResultSchema = z.object({
   query: z.string(),
+  // Set when retrieval ran in a reduced mode, e.g. keyword search only
+  // because the tenant has no embedding model selected (knowledge-embedding.ts).
+  degraded: z.object({ reasons: z.array(z.string()).min(1) }).optional(),
   documents: z.array(DocumentRecordSchema),
   citations: z.array(SourceCitationSchema),
   reasoning: z.array(z.string()),
@@ -4399,3 +4402,24 @@ export const MODEL_FACTORY_REQUEST_APPROVER = "PENDING_REQUEST_APPROVAL";
 /** True when the catalog record is an inventory model, not a Model Factory request awaiting approval. */
 export const isInventoryModel = (model: { approvedBy?: string | null }): boolean =>
   model.approvedBy !== MODEL_FACTORY_REQUEST_APPROVER;
+
+export type KnowledgeEmbeddingState = {
+  tenantId: string;
+  selectedModelId: string | null;
+  activeModelId: string | null;
+  activeDimensions: number | null;
+  activeIndex: string | null;
+  targetModelId: string | null;
+  targetDimensions: number | null;
+  targetIndex: string | null;
+  switchStatus: "IDLE" | "REINDEXING" | "READY" | "FAILED";
+  sourceDocuments: number | null;
+  sourceChunks: number | null;
+  indexedDocuments: number | null;
+  indexedChunks: number | null;
+  switchError: string | null;
+  switchStartedAt: string | null;
+  switchFinishedAt: string | null;
+  updatedBy: string | null;
+  updatedAt: string | null;
+};

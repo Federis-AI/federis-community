@@ -40,7 +40,9 @@ import {
   buildModelRegistryModule,
   type ModelRegistryModule
 } from "./model-registry/build-model-registry-module.js";
-import { buildEmbeddingAdapter } from "./embedding-adapter.js";
+import { buildEmbeddingAdapter, buildCatalogEmbeddingAdapter } from "./embedding-adapter.js";
+import { KnowledgeEmbeddingService, KnowledgeEmbeddingStateRepository } from "./knowledge-embedding.js";
+import { ModelRegistryRepository } from "./model-registry/model-registry-repository.js";
 import { buildInferenceProvider } from "./inference-provider.js";
 import {
   HttpExternalGuardrailProvider,
@@ -317,6 +319,14 @@ export const buildPlatform = (options?: {
       ? { embeddingAdapter, vectorDimensions: config.FEDERIS_EMBEDDING_DIMENSIONS }
       : {};
 
+  const knowledgeEmbeddingHolder: { current?: KnowledgeEmbeddingService } = {};
+  const tenantEmbeddingOptions = config.FEDERIS_MODEL_REGISTRY_ENABLED && options?.postgresPool
+    ? { tenantEmbeddings: {
+        resolve: (tenantId: string) => knowledgeEmbeddingHolder.current!.resolve(tenantId),
+        withWrite: <T>(tenantId: string, write: () => Promise<T>) => knowledgeEmbeddingHolder.current!.withWrite(tenantId, write)
+      } }
+    : {};
+
   // Explicitly typed to the RetrievalProvider interface rather than left to
   // infer as a union of the concrete provider classes below — a union of
   // classes that don't all implement optional interface members (like
@@ -331,6 +341,7 @@ export const buildPlatform = (options?: {
           fetcher: integrationFetcher,
           onError: onRetrievalIndexError,
           ...openSearchVectorSearchOptions,
+          ...tenantEmbeddingOptions,
           ...(config.FEDERIS_OPENSEARCH_API_KEY
             ? { apiKey: config.FEDERIS_OPENSEARCH_API_KEY }
             : config.FEDERIS_OPENSEARCH_USERNAME && config.FEDERIS_OPENSEARCH_PASSWORD
@@ -436,6 +447,29 @@ export const buildPlatform = (options?: {
           getAdminRegistry: () => adminRegistryForRetrievalTrust.current
         })
       : undefined;
+
+  const knowledgeEmbedding = modelRegistryModule && options?.postgresPool && baseRetrievalProvider instanceof OpenSearchRetrievalProvider
+    ? new KnowledgeEmbeddingService({
+        repository: new KnowledgeEmbeddingStateRepository(options.postgresPool),
+        store: baseRetrievalProvider,
+        baseIndex: config.FEDERIS_OPENSEARCH_INDEX,
+        selectedModel: async (tenantId) => (await modelRegistryModule.service.getRoleAssignment(tenantId))?.embeddingModelId ?? null,
+        models: async (tenantId, modelId) => {
+          const catalog = await adminRegistryForRetrievalTrust.current?.getModelCatalog();
+          const model = catalog?.models.find((candidate) => candidate.id === modelId && candidate.task === "embed" && candidate.endpointUrl
+            && candidate.status === "APPROVED" && candidate.mrmf?.lifecycleState === "ACTIVE");
+          if (!model) return undefined;
+          const registered = await new ModelRegistryRepository(options.postgresPool!, config.FEDERIS_DEPLOYMENT_PROFILE).getByModelId(tenantId, modelId);
+          return {
+            adapter: buildCatalogEmbeddingAdapter(model, { timeoutMs: config.FEDERIS_EMBEDDING_TIMEOUT_MS, fetcher: integrationFetcher }),
+            ...(registered?.embeddingDimensions ? { declaredDimensions: registered.embeddingDimensions } : {})
+          };
+        },
+        logger: console,
+        metrics: metricsRegistry
+      })
+    : undefined;
+  knowledgeEmbeddingHolder.current = knowledgeEmbedding;
 
   // Multi-source database query architecture (spec: Database Catalog,
   // Query Router, Discovery Service, structured SQL/Mongo generation +
@@ -2146,6 +2180,7 @@ export const buildPlatform = (options?: {
     // undefined unless FEDERIS_MODEL_REGISTRY_ENABLED + a Postgres pool are
     // both configured — app.ts registers the model-registry admin routes
     // only when this is present.
-    modelRegistryModule
+    modelRegistryModule,
+    knowledgeEmbedding
   };
 };
