@@ -9,6 +9,7 @@ import type { Pool, PoolClient } from "pg";
 
 import { defaultTenantId } from "../domain/defaults.js";
 import type { AuthPrincipal } from "../domain/ports.js";
+import { markInvitationAccepted } from "./user-invitations.js";
 
 const directoryRoles = new Set([
   "ANALYST_L2",
@@ -620,6 +621,10 @@ export const provisionAuthenticatedEmployee = async (
         where user_id = $1`,
       [row.user_id, principal.subject, principal.issuer ?? null, email, syncedRole ?? null, effectiveTenantId]
     );
+    // An invited user's first sign-in accepts their invitation.
+    if (row.provisioning_source === "INVITATION" && effectiveTenantId) {
+      await markInvitationAccepted(pool, effectiveTenantId, row.user_id as string);
+    }
     const assignedWorkspaceIds = await loadUserWorkspaceIds(pool, effectiveTenantId, row.user_id as string);
     const assignedDataDomainIds = await loadUserDataDomainIds(pool, effectiveTenantId, row.user_id as string);
     return toUser(
