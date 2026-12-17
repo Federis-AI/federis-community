@@ -1,8 +1,12 @@
 import type { InferenceFabricRequest, InferenceFabricResponse } from "@federis/contracts";
-import type { createClient } from "redis";
+import { createClient } from "redis";
 import type { InferenceJob, InferenceQueueBackend } from "./queue.js";
 
-type RedisClient = ReturnType<typeof createClient>;
+// Redis reconnects by itself after a network reset; the error listener keeps
+// that event from ending the process.
+export const createPriorityQueueClient = (url: string) => createClient({ url }).on("error", () => undefined);
+
+type RedisClient = ReturnType<typeof createPriorityQueueClient>;
 
 export type PriorityTier = "critical" | "high" | "normal" | "batch";
 
