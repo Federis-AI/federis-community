@@ -22,6 +22,7 @@ import {
   requiresGroundedEvidence,
   type PreGuardrailResult
 } from "@federis/contracts";
+import { apiKeyModelEntitled } from "../middleware/api-key-manager.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import type {
@@ -454,6 +455,9 @@ type QueryExecutionMetadata = {
     // for retrieval scoping when the request is made under an API key —
     // see buildRequestContext's tenantId precedence below.
     tenantId?: string;
+    // The models this key may invoke (null/undefined = any) — enforced
+    // after routing, below, since the router may pick the model.
+    allowedModels?: string[] | null;
   };
   // The calling app's own end user, as it named them (OpenAI's `user`
   // field). Recorded with the key's audit event; never an identity.
@@ -1586,6 +1590,19 @@ export class QueryService {
         governanceState: "NOT_APPROVED",
         deploymentState: "UNKNOWN",
         operationalHealthState: "UNKNOWN"
+      };
+    }
+    // A key restricted to models may only reach those, whichever way the
+    // model was chosen (named, or picked by the router).
+    if (
+      modelEligibility.eligible &&
+      metadata.apiKeyPrincipal &&
+      !apiKeyModelEntitled(metadata.apiKeyPrincipal, routingDecision.selectedModel)
+    ) {
+      modelEligibility = {
+        ...modelEligibility,
+        eligible: false,
+        reasons: [`This API key is not entitled to model ${routingDecision.selectedModel}.`]
       };
     }
     // An ACTIVE model no configured runtime serves is refused here, before

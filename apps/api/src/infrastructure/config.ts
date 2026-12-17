@@ -671,6 +671,11 @@ const ConfigSchema = z
     // RBI MRMF §§19-20, 33: how often due tier reviews are opened and
     // committee-submission deadlines are checked (reviews open once per trigger).
     FEDERIS_MRMF_REVIEW_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(6 * 60 * 60 * 1000),
+    // API key governance (0151): how often keys are scanned for near expiry
+    // and disuse (0 = never), and the thresholds that raise an alert.
+    FEDERIS_API_KEY_SCAN_INTERVAL_MS: z.coerce.number().int().min(0).default(60 * 60 * 1000),
+    FEDERIS_API_KEY_EXPIRY_WARNING_DAYS: z.coerce.number().int().positive().default(14),
+    FEDERIS_API_KEY_UNUSED_DAYS: z.coerce.number().int().positive().default(90),
     // RBI MRMF §54(7): how often per-tenant drift is measured on recorded traffic.
     FEDERIS_MRMF_DRIFT_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(6 * 60 * 60 * 1000),
     // Upper bound on telemetry samples read per drift window, and the window

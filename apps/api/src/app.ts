@@ -148,6 +148,14 @@ import { ScheduledRedTeamRunner } from "./infrastructure/scheduled-red-team.js";
 import { createNotificationProvider } from "./infrastructure/notifications/index.js";
 import { buildContentModerationProvider, type ContentModerationProvider } from "./infrastructure/content-moderation.js";
 import { createPostgresPool, isPostgresPoolTimeout } from "./infrastructure/postgres-pool.js";
+import { ApiKeyScanScheduler } from "./infrastructure/api-key-scan.js";
+import { myApiKeyRoutes } from "./routes/my-api-keys.js";
+import {
+  entitlementRequestFrom,
+  evaluateApiKeyEntitlements,
+  failClosedEntitlementDecision,
+  type ApiKeyEntitlementDecision
+} from "./middleware/api-key-manager.js";
 import { configureDefaultTenantId, systemTenantId } from "./domain/defaults.js";
 
 type CorsOriginCallback = (
@@ -257,6 +265,8 @@ declare module "fastify" {
       pool: Pool;
     };
     modelBuildNotificationBus: ModelBuildNotificationBus;
+    /** The scheduled API key scan (expiry, disuse); absent without PostgreSQL. */
+    apiKeyScan?: ApiKeyScanScheduler;
     modelAssessment: ModelAssessmentService;
     /** RBI MRMF §59(iii) customer handoff queue; absent without PostgreSQL. */
     humanHandoffs: HumanHandoffRepository | undefined;
@@ -476,8 +486,18 @@ const extractApiKeyCredential = (
   return undefined;
 };
 
+// Every denial the key checks themselves raise names Federis AI; anything else
+// (the key store unreachable, a query failing) means the check could not
+// complete — the request is denied as unavailable, never let through.
+const isApiKeyDenial = (error: unknown): boolean =>
+  error instanceof Error && /Federis AI/u.test(error.message);
+
 const apiKeyErrorStatus = (error: unknown): number => {
   const message = error instanceof Error ? error.message : "";
+
+  if (!isApiKeyDenial(error)) {
+    return 503;
+  }
 
   if (/quota/i.test(message)) {
     return 429;
@@ -492,7 +512,11 @@ const apiKeyErrorStatus = (error: unknown): number => {
 
 const openAiErrorTypeForStatus = (
   statusCode: number
-): "authentication_error" | "permission_error" | "rate_limit_error" => {
+): "authentication_error" | "permission_error" | "rate_limit_error" | "api_error" => {
+  if (statusCode === 503) {
+    return "api_error";
+  }
+
   if (statusCode === 429) {
     return "rate_limit_error";
   }
@@ -896,6 +920,21 @@ export const createApp = (options?: {
       // batch to unwind before the pool ends.
       app.addHook("onClose", async () => outboxWorker.stop());
     }
+
+    // Scheduled scan: API keys near expiry or unused raise an alert.
+    const apiKeyScan = new ApiKeyScanScheduler({
+      pool: postgresPool,
+      logger: app.log,
+      metrics: platform.metricsRegistry,
+      intervalMs: config.FEDERIS_API_KEY_SCAN_INTERVAL_MS,
+      thresholds: {
+        expiringWithinDays: config.FEDERIS_API_KEY_EXPIRY_WARNING_DAYS,
+        unusedForDays: config.FEDERIS_API_KEY_UNUSED_DAYS
+      }
+    });
+    app.decorate("apiKeyScan", apiKeyScan);
+    app.addHook("onReady", async () => apiKeyScan.start());
+    app.addHook("onClose", async () => apiKeyScan.stop());
   }
 
   // RBI MRMF §§37, 55 (F08): scheduled red-teaming of every active chat
@@ -1170,9 +1209,49 @@ export const createApp = (options?: {
             "api_key_authentications_total"
           );
 
-          // Quota enforcement for API keys (agents, workflows, service accounts).
-          // The key's rate limits are stored on the key record — no extra DB query.
           const keyPrincipal = request.apiKeyPrincipal;
+
+          // Entitlements: every key-authenticated request is checked against
+          // the models and workspaces the key may reach (and a personal key
+          // against its owner's own access). A check that cannot complete
+          // denies (503); it never lets the request through.
+          let entitlement: ApiKeyEntitlementDecision;
+          try {
+            const asked = entitlementRequestFrom({
+              body: request.body,
+              headers: request.headers,
+              invokesModel: requiredApiKeyScope !== "action:execute",
+              path: routePathOf(request)
+            });
+            const owner = keyPrincipal.ownerUserId
+              ? (() => {
+                  const ownerUser = app.platform.userDirectory.getUserById(keyPrincipal.ownerUserId);
+                  return { exists: Boolean(ownerUser), workspaceIds: ownerUser?.workspaceIds ?? [] };
+                })()
+              : undefined;
+            entitlement = evaluateApiKeyEntitlements(keyPrincipal, { ...asked, owner });
+          } catch (error) {
+            app.log.error({ err: error, keyId: keyPrincipal.keyId }, "api_key.entitlement_check_failed");
+            entitlement = failClosedEntitlementDecision();
+          }
+          if (!entitlement.allowed) {
+            app.platform.metricsRegistry.incrementCounter("api_key_entitlement_denials_total");
+            request.log.warn(
+              { keyId: keyPrincipal.keyId, code: entitlement.code },
+              "api_key.entitlement_denied"
+            );
+            if (isOpenAiCompatibleRoute(request.method, routePathOf(request))) {
+              return sendOpenAiRouteError(reply, entitlement.status, entitlement.reason, entitlement.code.toLowerCase());
+            }
+            return reply.status(entitlement.status).send({
+              productName: "Federis AI",
+              errorCode: entitlement.code,
+              error: entitlement.reason
+            });
+          }
+
+          // Quota enforcement for API keys (agents, workflows, service accounts).
+          // The key's rate limits travel on its principal — no extra DB query.
           const isInferenceApiKeyRoute =
             request.method === "POST" &&
             (routePathOf(request).startsWith("/api/query") ||
@@ -1187,35 +1266,36 @@ export const createApp = (options?: {
               routePathOf(request).startsWith("/api/governed-actions/"));
 
           if (isInferenceApiKeyRoute) {
-            // Load the full key record to get rate limit fields
-            const operations = await app.platform.adminRegistry.getOperations();
-            const keyRecord = operations.apiKeys?.find(
-              (k: { id: string }) => k.id === keyPrincipal.keyId
-            ) as
-              | {
-                  rateLimitRpm?: number | null;
-                  rateLimitTokensPerMin?: number | null;
-                  maxConcurrentRequests?: number | null;
-                  workflowLabel?: string | null;
-                }
-              | undefined;
+            const keyRecord = keyPrincipal;
 
             if (
-              keyRecord &&
-              (keyRecord.rateLimitRpm != null ||
+              keyRecord.rateLimitRpm != null ||
                 keyRecord.rateLimitTokensPerMin != null ||
-                keyRecord.maxConcurrentRequests != null)
+                keyRecord.maxConcurrentRequests != null
             ) {
               const tenantId = keyPrincipal.tenantId ?? systemTenantId();
-              const quotaResult = await app.platform.quotaEngine.checkApiKey({
-                keyId: keyPrincipal.keyId,
-                keyPrefix: keyPrincipal.keyPrefix,
-                tenantId,
-                rateLimitRpm: keyRecord.rateLimitRpm ?? null,
-                rateLimitTokensPerMin: keyRecord.rateLimitTokensPerMin ?? null,
-                maxConcurrentRequests: keyRecord.maxConcurrentRequests ?? null,
-                workflowLabel: keyRecord.workflowLabel ?? null
-              });
+              let quotaResult: Awaited<ReturnType<typeof app.platform.quotaEngine.checkApiKey>>;
+              try {
+                quotaResult = await app.platform.quotaEngine.checkApiKey({
+                  keyId: keyPrincipal.keyId,
+                  keyPrefix: keyPrincipal.keyPrefix,
+                  tenantId,
+                  rateLimitRpm: keyRecord.rateLimitRpm ?? null,
+                  rateLimitTokensPerMin: keyRecord.rateLimitTokensPerMin ?? null,
+                  maxConcurrentRequests: keyRecord.maxConcurrentRequests ?? null,
+                  workflowLabel: keyRecord.workflowLabel ?? null
+                });
+              } catch (error) {
+                if (isPostgresPoolTimeout(error)) throw error;
+                // The quota could not be checked: deny, never skip it.
+                app.log.error({ err: error, keyId: keyPrincipal.keyId }, "api_key.quota_check_failed");
+                const denied = failClosedEntitlementDecision();
+                if (denied.allowed) throw error;
+                if (isOpenAiCompatibleRoute(request.method, routePathOf(request))) {
+                  return sendOpenAiRouteError(reply, 503, denied.reason, "api_key_entitlement_unavailable");
+                }
+                return reply.status(503).send({ productName: "Federis AI", errorCode: denied.code, error: denied.reason });
+              }
 
               if (!quotaResult.allowed) {
                 app.platform.metricsRegistry.incrementCounter(
@@ -1263,10 +1343,15 @@ export const createApp = (options?: {
             "api_key_auth_rejections_total"
           );
           const statusCode = apiKeyErrorStatus(error);
+          if (statusCode === 503) {
+            app.log.error({ err: error }, "api_key.authentication_unavailable");
+          }
           const message =
-            error instanceof Error
-              ? error.message
-              : "Federis AI API key authentication failed.";
+            statusCode === 503
+              ? "The API key could not be checked; the request is denied. Try again shortly."
+              : error instanceof Error
+                ? error.message
+                : "Federis AI API key authentication failed.";
 
           if (isOpenAiCompatibleRoute(request.method, routePathOf(request))) {
             return sendOpenAiRouteError(
@@ -1762,6 +1847,7 @@ export const createApp = (options?: {
   app.register(workspaceAdminRoutes);
   app.register(dataDomainAdminRoutes);
   app.register(userInvitationRoutes, {});
+  app.register(myApiKeyRoutes);
   app.register(databaseCatalogAdminRoutes);
   app.register(modelRegistryAdminRoutes);
   app.register(gpuSchedulingRoutes);
