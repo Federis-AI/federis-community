@@ -35,6 +35,7 @@ import {
 } from "./guardrail-rules-store.js";
 import type { ToxicityClassifier } from "./toxicity-classifier.js";
 import { englishCertainty, strongerVerdict, type ContentRisk, type ContentRiskJudge, type RiskVerdict, type RiskVerdicts } from "./guard-model.js";
+import { isPostgresPoolTimeout } from "./postgres-pool.js";
 
 const MIN_EVIDENCE_THRESHOLD = 0.2;
 
@@ -1574,7 +1575,9 @@ export class LayeredGuardrailsEngine implements GuardrailsEngine {
       const config = await this.guardrailRulesRepository.getEnforcementConfig();
       if (config.mode in ENFORCEMENT_MODE_CONFIDENCE_FLOOR) mode = config.mode;
       confidenceFloor = ENFORCEMENT_MODE_CONFIDENCE_FLOOR[mode];
-    } catch {
+    } catch (error) {
+      // A busy pool is no reason to answer without the tenant's rules: 503.
+      if (isPostgresPoolTimeout(error)) throw error;
       // Postgres unreachable or table missing — fall back to the built-in
       // guardrail checks only, don't fail the request.
       return { sanitizedText: text, interventions: [] };
@@ -2253,7 +2256,10 @@ export class LayeredGuardrailsEngine implements GuardrailsEngine {
     // instructions by the judge (the answering model), in the same judge
     // call as the output rules' risks. Scores are shared with those rules.
     const outputRules = this.guardrailRulesRepository
-      ? await this.guardrailRulesRepository.listEnabledForStage("OUTPUT").catch(() => [] as GuardrailRuleRecord[])
+      ? await this.guardrailRulesRepository.listEnabledForStage("OUTPUT").catch((error: unknown) => {
+          if (isPostgresPoolTimeout(error)) throw error;
+          return [] as GuardrailRuleRecord[];
+        })
       : [];
     // A deployment without a judge (Model Registry off) or classifier
     // doesn't run that part of the check; one that has them but can't reach

@@ -1245,9 +1245,10 @@ export const createApp = (options?: {
                 if (v !== undefined) reply.header(h, v);
               }
               reply.raw.once("finish", () => {
-                void app.platform.quotaEngine.releaseApiKey(
-                  tenantId,
-                  keyPrincipal.keyId
+                void Promise.resolve(
+                  app.platform.quotaEngine.releaseApiKey(tenantId, keyPrincipal.keyId)
+                ).catch((err: unknown) =>
+                  app.log.error({ err, keyId: keyPrincipal.keyId }, "Could not release the API key's concurrent request slot")
                 );
               });
             }
@@ -1416,7 +1417,9 @@ export const createApp = (options?: {
             }
             // Release the concurrent slot when the response is sent
             reply.raw.once("finish", () => {
-              void app.platform.quotaEngine.release(tenantId, department);
+              void Promise.resolve(app.platform.quotaEngine.release(tenantId, department)).catch((err: unknown) =>
+                app.log.error({ err, tenantId, department }, "Could not release the department's concurrent request slot")
+              );
             });
           }
 
@@ -1451,7 +1454,9 @@ export const createApp = (options?: {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        // The suspension and quota checks above did not run: never skip them.
+        if (isPostgresPoolTimeout(error)) throw error;
         // Fall through; let normal auth checker reject if bypass is not allowed
       }
     }

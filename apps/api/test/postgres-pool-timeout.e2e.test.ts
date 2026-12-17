@@ -2,9 +2,11 @@ import { createServer, type AddressInfo, type Server, type Socket } from "node:n
 
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app.js";
+import { LayeredGuardrailsEngine } from "../src/infrastructure/guardrails-engine.js";
+import { PostgresPoolTimeoutError } from "../src/infrastructure/postgres-pool.js";
 
 // The app starts against a database that answers, then every connection of
 // its pool is taken. Each request must be told 503 in time: never hang, and
@@ -114,4 +116,26 @@ describe("requests while every PostgreSQL connection is in use", () => {
       }
     }
   );
+
+  it("does not answer a signed-in request whose suspension check could not run", async () => {
+    const { adminRegistry } = (app as unknown as { platform: { adminRegistry: { getOperations(): Promise<unknown> } } }).platform;
+    const lookup = vi.spyOn(adminRegistry, "getOperations").mockRejectedValue(new PostgresPoolTimeoutError(new Error("busy")));
+    try {
+      const reply = await app.inject({ method: "GET", url: "/v1/models", headers: { ...headers, authorization: "Bearer local" } });
+      expect(lookup).toHaveBeenCalled();
+      expect(reply.statusCode).toBe(503);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it("does not check text without the tenant's guardrail rules", async () => {
+    const busy = () => Promise.reject(new PostgresPoolTimeoutError(new Error("busy")));
+    const engine = Object.assign(Object.create(LayeredGuardrailsEngine.prototype) as object, {
+      guardrailRulesRepository: { listEnabledForStage: busy }
+    }) as unknown as { evaluatePersistedRules(stage: "INPUT", text: string): Promise<unknown> };
+    await expect(
+      engine.evaluatePersistedRules("INPUT", "text")
+    ).rejects.toBeInstanceOf(PostgresPoolTimeoutError);
+  });
 });
