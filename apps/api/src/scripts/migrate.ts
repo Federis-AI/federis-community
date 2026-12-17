@@ -14,6 +14,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
+import { DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS } from "../infrastructure/postgres-pool.js";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = join(__dirname, "../../migrations");
 
@@ -28,7 +30,12 @@ if (!connectionString) {
   process.exit(1);
 }
 
-const pool = new pg.Pool({ connectionString, max: 1 });
+const pool = new pg.Pool({
+  connectionString,
+  max: 1,
+  connectionTimeoutMillis:
+    Number(process.env.FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS) || DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS
+});
 
 // The same codes the API treats as "this migration already ran" on a
 // database that predates the ledger (admin-registry.ts).

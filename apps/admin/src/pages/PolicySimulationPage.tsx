@@ -1,4 +1,3 @@
-/* eslint-disable */
 import React, { useState, useRef } from "react";
 import { isLiveMode, getConfiguredApiBaseUrl } from "../lib/api.js";
 

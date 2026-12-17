@@ -90,7 +90,6 @@ describe("Model Catalog page", () => {
       expect(source).not.toMatch(/\/api\/v2\/mrmf|\/governance\/|approveModelCandidate|fetchGovernanceThresholds|fetchModelEvidence|setModelLegalHold/);
     }
     expect(read("../src/lib/capabilities.tsx")).toContain("/api/admin/capabilities");
-    expect(forms).toContain('scope="model-requests"');
   });
 
   it("keeps the DevOps deployment tab beside the matrix", () => {

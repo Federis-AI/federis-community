@@ -660,15 +660,18 @@ export class GpuScheduler {
           return undefined;
         }
       } catch (error) {
-        client.release();
+        client.release(true);
         throw error;
       }
       return async () => {
         try {
           await client.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
-        } finally {
-          client.release();
+        } catch (error) {
+          // The session may still hold the lock: close it, which frees it.
+          client.release(true);
+          throw error;
         }
+        client.release();
       };
     }
     if (this.localLocks.has(key)) return undefined;

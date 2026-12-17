@@ -3,6 +3,7 @@ import { AUTO_MODEL_ID } from "@federis/contracts";
 
 import { servesChat } from "../application/smart-model-pairing.js";
 import { loginLockout } from "../infrastructure/login-lockout.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 import { getApprovedModelIds } from "./model-approval.js";
 import { pairModelsForUser } from "./model-pairing.js";
 import {
@@ -234,6 +235,7 @@ export const bootstrapRoutes: FastifyPluginAsync = async (app) => {
         allowedDataDomains: membership.allowedDataDomains
       };
     } catch (err) {
+      if (isPostgresPoolTimeout(err)) throw err;
       request.server.log.warn({ err }, "auth/session rejection");
       if (err instanceof UnverifiedTenantError) {
         return reply.status(403).send({

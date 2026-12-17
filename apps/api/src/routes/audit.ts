@@ -9,14 +9,14 @@ import type {
   AuditEventFilters,
   AuditVaultPosture
 } from "@federis/contracts";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod/v3";
 
 import type { UserDirectory } from "../domain/ports.js";
 import { buildObservabilityCorrelation } from "../infrastructure/observability-correlation.js";
-import { requireRoles } from "./access-control.js";
-import { installationTenant } from "../infrastructure/organization-tenant.js";
+import { isLocalAuthBypassAllowed, requireRoles } from "./access-control.js";
+import { installationTenant, tenancyFromConfig } from "../infrastructure/organization-tenant.js";
 
 
 // Every event recorded before tenant scoping existed has no tenantId at
@@ -45,6 +45,24 @@ export const visibleToCaller = (
   callerIsPlatformAdmin
     ? !event.tenantId || event.tenantId === callerTenantId
     : event.tenantId === callerTenantId;
+
+// The tenant whose events the caller may read: the verified principal's, else
+// the installation's. A local demo with sign-in disabled has no verified
+// principal, and its requests run — and are audited — in the tenant of the
+// demo user they name; naming that user here (x-federis-user-id, as on the
+// OpenAI-compatible routes) reads that tenant's events. Anywhere else the
+// header is ignored: it is not a credential.
+const auditCallerTenant = (request: FastifyRequest): string => {
+  if (request.authPrincipal?.tenantId) return request.authPrincipal.tenantId;
+  const { config, platform } = request.server;
+  if (isLocalAuthBypassAllowed(request) && tenancyFromConfig(config).mode === "demo") {
+    const header = request.headers["x-federis-user-id"];
+    const userId = (Array.isArray(header) ? header[0] : header)?.trim();
+    const demoTenantId = userId ? platform.userDirectory.getUserById(userId)?.tenantId : undefined;
+    if (demoTenantId) return demoTenantId;
+  }
+  return installationTenant(config);
+};
 
 type JsonRecord = Record<string, unknown>;
 
@@ -563,7 +581,7 @@ export const auditRoutes: FastifyPluginAsync = async (app) => {
           offset: z.coerce.number().int().min(0).default(0)
         })
         .parse(request.query ?? {});
-      const callerTenantId = request.authPrincipal?.tenantId ?? installationTenant(request.server.config);
+      const callerTenantId = auditCallerTenant(request);
       const callerIsPlatformAdmin = isPlatformAdminPrincipal(request.authPrincipal?.roles);
       const allMatchingEvents = app.platform.auditVault
         .listFiltered(filters)
@@ -614,7 +632,7 @@ export const auditRoutes: FastifyPluginAsync = async (app) => {
       // Same server-enforced tenant scope (+ PLATFORM_ADMIN legacy-event
       // carve-out) as GET /api/audit — see visibleToCaller's comment. An
       // export must not become a bulk cross-tenant data leak.
-      const callerTenantId = request.authPrincipal?.tenantId ?? installationTenant(request.server.config);
+      const callerTenantId = auditCallerTenant(request);
       const callerIsPlatformAdmin = isPlatformAdminPrincipal(request.authPrincipal?.roles);
       const events = app.platform.auditVault
         .listFiltered(filters)
@@ -674,7 +692,7 @@ export const auditRoutes: FastifyPluginAsync = async (app) => {
       // would route through getScopeEvents' internal exact-match tenantId
       // filter, which has no concept of the legacy-event carve-out. The
       // visibleToCaller post-filter below is the actual enforcement point.
-      const callerTenantId = request.authPrincipal?.tenantId ?? installationTenant(request.server.config);
+      const callerTenantId = auditCallerTenant(request);
       const callerIsPlatformAdmin = isPlatformAdminPrincipal(request.authPrincipal?.roles);
       const query = AuditProofQuerySchema.parse(request.query ?? {});
       delete query.tenantId;

@@ -21,7 +21,7 @@
     "dev:chat": "pnpm --filter @federis/chat dev",
     "dev:gateway": "pnpm --filter @federis/inference-gateway dev",
     "dev:multimodal": "pnpm --filter @federis/multimodal-gateway dev",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "prepare": "husky",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",

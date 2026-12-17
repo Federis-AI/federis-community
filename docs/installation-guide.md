@@ -71,7 +71,12 @@ curl -i http://localhost:4000/v1/chat/completions \
   }'
 ```
 
-The answer is grounded in the demo documents. The `x-federis-request-id` and `x-federis-trace-id` headers identify the request in the audit ledger.
+The answer is grounded in the demo documents. The `x-federis-request-id` and `x-federis-trace-id` headers identify the request in the audit ledger. List its events as the same demo user:
+
+```bash
+curl -H "x-federis-user-id: admin-fc28dc13" \
+  "http://localhost:4000/api/audit?requestId=<x-federis-request-id>"
+```
 
 ## 3. Run from source
 

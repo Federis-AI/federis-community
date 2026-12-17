@@ -26,6 +26,7 @@ import {
   normalizeThreshold,
   validateRuleShape
 } from "../infrastructure/guardrail-rules-store.js";
+import { createPostgresPool, DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS } from "../infrastructure/postgres-pool.js";
 
 type FastifyWithPg = FastifyInstance & { pg?: { pool?: pg.Pool } };
 
@@ -35,7 +36,7 @@ export const guardrailsRulesRoutes: FastifyPluginAsync = async (app) => {
   const sharedPool = (app as FastifyWithPg).pg?.pool;
   let ownedPool: pg.Pool | undefined;
   if (!sharedPool) {
-    ownedPool = new pg.Pool({
+    ownedPool = createPostgresPool({
       connectionString: process.env.FEDERIS_POSTGRES_URL || undefined,
       host: process.env.DB_HOST || "localhost",
       port: parseInt(process.env.DB_PORT || "5432"),
@@ -44,7 +45,7 @@ export const guardrailsRulesRoutes: FastifyPluginAsync = async (app) => {
       password: process.env.DB_PASSWORD || "",
       max: 5,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000
+      connectionTimeoutMillis: app.config?.FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS ?? DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS
     });
     app.addHook("onClose", async () => { await ownedPool!.end(); });
   }

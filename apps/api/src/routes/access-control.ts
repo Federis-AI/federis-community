@@ -8,6 +8,7 @@ import {
   provisionAuthenticatedEmployee,
   UnverifiedTenantError
 } from "../infrastructure/employee-directory.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 import { deployableDefaultEmployeeModel } from "./model-approval.js";
 
 export { AccountDeprovisionedError, UnverifiedTenantError };
@@ -641,7 +642,7 @@ export const directoryMembershipOf = (
   allowedDataDomains: [...(user?.allowedDataDomains ?? [])]
 });
 
-const isLocalAuthBypassAllowed = (request: FastifyRequest): boolean =>
+export const isLocalAuthBypassAllowed = (request: FastifyRequest): boolean =>
   request.server.config.FEDERIS_DEPLOYMENT_PROFILE === "local-demo" &&
   request.server.config.FEDERIS_AUTH_MODE === "disabled" &&
   request.server.config.FEDERIS_ALLOW_LOCAL_AUTH_BYPASS;
@@ -782,6 +783,7 @@ export const requireAuthenticated =
       request.authPrincipal = principal;
       request.user = buildRequestUser(principal);
     } catch (err) {
+      if (isPostgresPoolTimeout(err)) throw err;
       request.server.platform.metricsRegistry.incrementCounter(
         "auth_rejections_total"
       );
@@ -819,7 +821,8 @@ export const requireRoles = (allowedRoles: RequiredRole[], surfaceName: string) 
           error: `Authenticated subject is not authorized for this Federis AI ${surfaceName} surface.`
         });
       }
-    } catch {
+    } catch (error) {
+      if (isPostgresPoolTimeout(error)) throw error;
       request.server.platform.metricsRegistry.incrementCounter(
         "auth_rejections_total"
       );

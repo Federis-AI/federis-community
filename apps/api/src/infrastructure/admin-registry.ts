@@ -7,8 +7,9 @@ import {
   scryptSync,
   timingSafeEqual
 } from "node:crypto";
-import { Pool, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 
+import { createPostgresPool, DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS } from "./postgres-pool.js";
 import {
   recordCapabilityEvidence,
   buildProviderCapabilityProfile,
@@ -1265,9 +1266,7 @@ export interface AdminRegistry {
     id: string,
     result: { success: boolean; message: string; recordsIndexed: number }
   ): MaybePromise<DataConnector[]>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   listWorkflowTraces(workflowId: string): MaybePromise<any[]>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   saveWorkflowTrace(trace: any): MaybePromise<void>;
   // Component status methods
   getComponentStatus(componentId: string): MaybePromise<import("@federis/contracts").ComponentStatusRecord | null>;
@@ -1523,14 +1522,10 @@ export class FileBackedAdminRegistry implements AdminRegistry {
     return nextConnectors;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private traces: any[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   listWorkflowTraces(workflowId: string): any[] {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this.traces.filter((t: any) => t.workflowId === workflowId);
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   saveWorkflowTrace(trace: any): void {
     this.traces.push(trace);
   }
@@ -4592,6 +4587,7 @@ export class PostgresAdminRegistry implements AdminRegistry {
   private readonly pool: Pool;
   private readonly ledgerEvidence: LedgerEvidenceRecorder;
   private readonly migrationConnectionString: string;
+  private readonly connectTimeoutMs: number;
   private readonly poolSsl: false | { rejectUnauthorized: boolean } | {
     cert?: string;
     key?: string;
@@ -4613,6 +4609,8 @@ export class PostgresAdminRegistry implements AdminRegistry {
       migrationConnectionString?: string;
       sslMode: "disable" | "require" | "verify-full";
       poolSize: number;
+      /** FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS */
+      connectTimeoutMs?: number;
       spiffeMode?: boolean;
       mtlsCert?: string;
       mtlsKey?: string;
@@ -4651,9 +4649,11 @@ export class PostgresAdminRegistry implements AdminRegistry {
         ? false
         : { rejectUnauthorized: options.sslMode === "verify-full" };
 
-    this.pool = new Pool({
+    this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS;
+    this.pool = createPostgresPool({
       connectionString: options.connectionString,
       max: options.poolSize,
+      connectionTimeoutMillis: this.connectTimeoutMs,
       ssl: this.poolSsl
     });
     // Every write names the tenant, so the deployment profile is never consulted.
@@ -4665,9 +4665,10 @@ export class PostgresAdminRegistry implements AdminRegistry {
     // need elevated privileges — a dedicated, short-lived pool on the admin
     // credential, kept separate from `this.pool` (the restricted credential
     // used by every other method in this class for live request traffic).
-    const migrationPool = new Pool({
+    const migrationPool = createPostgresPool({
       connectionString: this.migrationConnectionString,
       max: 1,
+      connectionTimeoutMillis: this.connectTimeoutMs,
       ssl: this.poolSsl
     });
     try {
@@ -5099,7 +5100,6 @@ export class PostgresAdminRegistry implements AdminRegistry {
     return this.listDataConnectors();
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async listWorkflowTraces(workflowId: string): Promise<any[]> {
     const result = await this.pool.query(
       `select id, workflow_id as "workflowId", status, logs, node_results as "nodeResults", trace_id as "traceId",
@@ -5117,7 +5117,6 @@ export class PostgresAdminRegistry implements AdminRegistry {
     }));
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async saveWorkflowTrace(trace: any): Promise<void> {
     await this.pool.query(
       `insert into federis_workflow_traces (

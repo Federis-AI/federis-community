@@ -2,14 +2,12 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { getApiBaseUrl, getJson } from "./api.js";
 
-// Governance records name people by user id; the console shows their
-// directory name instead (GET /api/v2/mrmf/people). Ids asked for in the same
-// render are fetched together, each id once per page load. An id the
-// directory doesn't know (or a failed lookup) is shown as it is.
+// Records name people by user id. A person picked through the directory
+// search shows by name from then on; the lookup of names by id is an
+// Enterprise Edition route, so in the Community Edition any other id is
+// shown as it is, without a request.
 
 const REQUEST_TIMEOUT_MS = 15_000;
-/** Same cap as the API (routes/mrmf/people.ts MAX_PEOPLE_PER_REQUEST). */
-const BATCH_SIZE = 200;
 
 const names = new Map<string, string | null>();
 const queued = new Set<string>();
@@ -22,18 +20,9 @@ const notify = () => {
   listeners.forEach((listener) => listener());
 };
 
-/** Looks up `ids` (at most one batch) and stores their names; unknown ids keep showing as ids. */
+/** Marks `ids` as looked up. No directory lookup by id exists in the Community Edition, so they keep showing as ids. */
 export const loadPersonNames = async (ids: string[]): Promise<void> => {
-  try {
-    const { people } = await getJson<{ people: Array<{ id: string; displayName: string }> }>(
-      `${getApiBaseUrl()}/api/v2/mrmf/people?ids=${ids.map(encodeURIComponent).join(",")}`,
-      { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
-    );
-    const found = new Map(people.map((person) => [person.id, person.displayName]));
-    ids.forEach((id) => names.set(id, found.get(id) ?? null));
-  } catch {
-    ids.forEach((id) => names.set(id, null));
-  }
+  ids.forEach((id) => names.set(id, names.get(id) ?? null));
   notify();
 };
 
@@ -41,7 +30,7 @@ const flush = () => {
   flushScheduled = false;
   const ids = [...queued];
   queued.clear();
-  for (let start = 0; start < ids.length; start += BATCH_SIZE) void loadPersonNames(ids.slice(start, start + BATCH_SIZE));
+  void loadPersonNames(ids);
 };
 
 const request = (ids: Iterable<string>) => {
@@ -75,18 +64,13 @@ export const personLabel = (id: string): string => (isVendorId(id) ? `${vendorNa
 
 export type PersonMatch = { id: string; displayName: string; email: string | null };
 
-/** Where a person is chosen: governance screens (the MRMF directory search) or a Model Factory request form (open to those who may request). */
-export type PeopleScope = "governance" | "model-requests";
-
-const SEARCH_PATH: Record<PeopleScope, string> = {
-  governance: "/api/v2/mrmf/people/search",
-  "model-requests": "/api/admin/model-build-requests/people/search"
-};
+/** The tenant's directory search: the Model Factory request route, the Community Edition's directory search. */
+const SEARCH_PATH = "/api/admin/model-build-requests/people/search";
 
 /** People in the tenant's directory matching `query` (name, email or id); at least 2 characters. */
-export const searchPeople = async (query: string, signal?: AbortSignal, scope: PeopleScope = "governance"): Promise<PersonMatch[]> => {
+export const searchPeople = async (query: string, signal?: AbortSignal): Promise<PersonMatch[]> => {
   const { people } = await getJson<{ people: PersonMatch[] }>(
-    `${getApiBaseUrl()}${SEARCH_PATH[scope]}?q=${encodeURIComponent(query.trim())}`,
+    `${getApiBaseUrl()}${SEARCH_PATH}?q=${encodeURIComponent(query.trim())}`,
     { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   );
   // Picked people show by name everywhere else at once.

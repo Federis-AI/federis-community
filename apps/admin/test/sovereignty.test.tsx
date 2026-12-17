@@ -95,12 +95,12 @@ describe("Sovereignty page parts", () => {
     expect(page).toMatch(/canOpen\("compliance-controls"\)[^\n]*Regulatory compliance/);
   });
 
-  it("creates a geofence rule as a draft policy, offered only to a role the API allows to create policies", () => {
+  it("shows the enforced region list and says geofence rules are authored in the Enterprise Policy Lifecycle", () => {
     const rules = read("../src/components/sovereignty/RulesPanel.tsx");
-    expect(rules).toContain("createGeofencePolicy");
-    expect(rules).toContain("CREATE_CAPABILITY");
+    expect(rules).toContain("Enforced now");
+    expect(rules).toContain('ENTERPRISE_FEATURES["policy-lifecycle"]');
     expect(rules).toContain('canOpen("policy-lifecycle")');
-    expect(read("../src/lib/api.ts")).toMatch(/type: "DATA_SOVEREIGNTY", content: \{ regions/);
+    expect(rules).not.toMatch(/fetch|postJson|createGeofencePolicy/);
   });
 
   it("keeps Add region as a preview that saves nothing and says so", () => {

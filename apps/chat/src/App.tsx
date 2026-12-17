@@ -1148,7 +1148,7 @@ export const FederisChatWorkspace = ({
     let cancelled = false;
     const initialize = async () => {
       try {
-        const completed = embedded ? null : await completeKeycloakLogin();
+        const completed = embedded || authSession ? null : await completeKeycloakLogin();
         const current = authSession ?? completed ?? restoreAuthSession();
         if (cancelled) return;
         setAuth(current);
@@ -1207,15 +1207,12 @@ export const FederisChatWorkspace = ({
   };
 
   const signOut = () => {
-    if (embedded) {
+    // Inside the admin console, the sign-in to end is the console's.
+    if (embedded || onRequestSignOut) {
       onRequestSignOut?.();
       return;
     }
-    if (getAuthConfig().mode === "keycloak") return signOutFederisSession();
-    setAuth({ mode: "disabled", status: "anonymous" });
-    setSession(null);
-    setConversations([]);
-    setActiveConversation(null);
+    signOutFederisSession();
   };
 
   const selectConversation = async (conversation: ChatConversation) => {

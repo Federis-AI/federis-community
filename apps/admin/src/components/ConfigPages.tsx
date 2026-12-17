@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useState, useEffect, useMemo, useRef, Fragment, type CSSProperties } from "react";
 import type { AdminOverview, ModelCatalogMutation, ApprovedModelStatus, Classification, ControlCenterSnapshot, GuardrailConfig, SovereignPolicyConfig, AgentWorkflow, DataConnector, DataConnectorCreateRequest, DataConnectorApprovalRequest, RegisteredModel } from "@federis/contracts";
 import { normalizeCatalogModelId } from "@federis/contracts";
-import { fetchAdminOverview, fetchLiveGovernedUsers, fetchControlCenter, upsertModelCatalogEntry, createPlatformApiKey, updatePlatformApiKey, fetchWorkflows, saveWorkflow, promoteWorkflow, executeWorkflow, fetchWorkflowTraces, fetchDataConnectors, fetchModelBuildRequests, fetchModelCatalog, deployModelBuildRequest, pullAndDeployModel, discoverCapabilities, type ModelBuildOperation, fetchGpuNodes, type GpuNodeInfo } from "../lib/api.js";
+import { fetchAdminOverview, fetchLiveGovernedUsers, fetchControlCenter, upsertModelCatalogEntry, createPlatformApiKey, updatePlatformApiKey, fetchWorkflows, saveWorkflow, promoteWorkflow, executeWorkflow, fetchWorkflowTraces, fetchDataConnectors, fetchModelBuildRequests, fetchModelCatalog, deployModelBuildRequest, pullAndDeployModel, discoverCapabilities, type ModelBuildOperation, fetchGpuScheduling, type GpuSchedulingNode } from "../lib/api.js";
 import { HF_MODEL_PRESETS } from "../lib/hf-model-presets.js";
 import { LabelWithHelp, SectionHelp, Tooltip } from "./Tooltip.js";
 
@@ -294,7 +294,7 @@ export const ConfigPages = ({ view, activeTenant = "BharatGov", activeWorkspace 
   // selected with no explicit endpoint override.
   const [devopsTritonBackend, setDevopsTritonBackend] = useState<"vllm" | "pytorch" | "pytorch_diffusion" | "owlv2" | "whisper">("vllm");
   const [devopsGpuConfig, setDevopsGpuConfig] = useState("");
-  const [gpuInventory, setGpuInventory] = useState<GpuNodeInfo[]>([]);
+  const [gpuInventory, setGpuInventory] = useState<GpuSchedulingNode[]>([]);
   // Whether the live GPU inventory has answered yet, and whether it could.
   const [gpuInventoryStatus, setGpuInventoryStatus] = useState<"loading" | "loaded" | "unavailable">("loading");
   const [devopsTensorParallel, setDevopsTensorParallel] = useState(1);
@@ -503,46 +503,32 @@ export const ConfigPages = ({ view, activeTenant = "BharatGov", activeWorkspace 
 
 
   useEffect(() => {
-    fetchGpuNodes()
+    // The GPU nodes GPU scheduling reports (Kubernetes model deployment); on
+    // any other setup it answers 503 and only CPU is offered.
+    fetchGpuScheduling()
       .then((res) => {
-        if (res.success && Array.isArray(res.data)) {
-          setGpuInventory(res.data as GpuNodeInfo[]);
-          setGpuInventoryStatus("loaded");
-        } else {
-          setGpuInventoryStatus("unavailable");
-        }
+        setGpuInventory(Array.isArray(res.nodes) ? res.nodes : []);
+        setGpuInventoryStatus("loaded");
       })
       .catch(() => setGpuInventoryStatus("unavailable"));
   }, []);
 
-  // Real GPU nodes become real options (product, memory, live free/total
-  // count, which node); MIG-capable nodes get their own entries, and CPU is
-  // always offered. Only hardware the cluster reports is ever listed.
+  // Each GPU node the cluster reports becomes an option (product, memory,
+  // which node, its scheduling mode); CPU is always offered. Only hardware
+  // the cluster reports is ever listed.
   const gpuProfileOptions = useMemo(() => {
-    const realGpuNodes = gpuInventory.filter((n) => n.gpu_count > 0);
-    const realOptions = realGpuNodes.map((n) => {
-      const memGb = n.gpu_memory_mb > 0 ? Math.round(n.gpu_memory_mb / 1024) : null;
+    const realOptions = gpuInventory.map((n) => {
+      const memGb = n.gpuMemoryGiB !== null && n.gpuMemoryGiB > 0 ? Math.round(n.gpuMemoryGiB) : null;
       // Leading "Nx " is load-bearing, not decoration: apps/api's
       // parseGpuCountFromConfig (model-builds.ts) parses this exact prefix
-      // to decide the real nvidia.com/gpu resource request — it's the only
-      // structured GPU count this UI ever sends the server.
+      // to decide the real nvidia.com/gpu resource request. A deploy takes
+      // one GPU of the node.
       return {
-        value: `${n.gpu_count}x ${n.gpu_product}@${n.node_name}`,
-        // A time-sliced GPU is shared by up to gpu_slots model pods; each
-        // deploy takes one slot of one card (never "all slots").
-        label:
-          n.gpu_slots && n.gpu_slots > n.gpu_count
-            ? `${n.gpu_count}x ${n.gpu_product}${memGb ? ` (${memGb}GB)` : ""} — shared, ${n.gpu_slots} model slots on ${n.node_name}`
-            : `${n.gpu_count}x ${n.gpu_product}${memGb ? ` (${memGb}GB)` : ""} — ${n.gpu_allocatable}/${n.gpu_count} free on ${n.node_name}`
+        value: `1x ${n.product}@${n.nodeName}`,
+        label: `1x ${n.product}${memGb ? ` (${memGb}GB)` : ""} on ${n.nodeName} (${n.mode.toLowerCase()})`
       };
     });
-    const migOptions = realGpuNodes
-      .filter((n) => n.mig_strategy)
-      .map((n) => ({
-        value: `1x MIG (${n.mig_strategy})@${n.node_name}`,
-        label: `MIG ${n.mig_strategy} — ${n.gpu_product} on ${n.node_name}`
-      }));
-    return [...realOptions, ...migOptions, { value: "CPU Fallback (llama.cpp)", label: "CPU Node" }];
+    return [...realOptions, { value: "CPU Fallback (llama.cpp)", label: "CPU Node" }];
   }, [gpuInventory]);
 
   // Once the inventory answers, a selection that isn't one of its options

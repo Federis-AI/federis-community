@@ -110,7 +110,7 @@ export function DecommissionRequestForm({
         <label className="form-label" htmlFor="decommission-approver">
           Approver (a different person from you)
         </label>
-        <PersonPicker id="decommission-approver" value={approverId} onChange={setApproverId} placeholder="Search by name or email" scope="model-requests" />
+        <PersonPicker id="decommission-approver" value={approverId} onChange={setApproverId} placeholder="Search by name or email" />
       </div>
       {sameAsRequester && <GovNotice tone="danger">The approver must be a different person from you.</GovNotice>}
       <div className="form-group" style={{ marginBottom: 0 }}>

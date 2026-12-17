@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 
-import { searchPeople, usePersonNames, type PeopleScope, type PersonMatch } from "../lib/mrmf-people.js";
+import { searchPeople, usePersonNames, type PersonMatch } from "../lib/mrmf-people.js";
 import { typeScale } from "../ui/typeScale.js";
 
 // Choosing a person from the tenant's directory by name (GET
@@ -15,8 +15,7 @@ export function PersonPicker({
   value,
   onChange,
   placeholder = "Search by name or email",
-  disabled = false,
-  scope = "governance"
+  disabled = false
 }: {
   id?: string;
   /** The chosen user id ("" for none). */
@@ -24,8 +23,6 @@ export function PersonPicker({
   onChange: (userId: string) => void;
   placeholder?: string;
   disabled?: boolean;
-  /** Which directory search to use; a Model Factory request form passes "model-requests". */
-  scope?: PeopleScope;
 }) {
   const label = usePersonNames([value]);
   const [query, setQuery] = useState("");
@@ -45,7 +42,7 @@ export function PersonPicker({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setState("searching");
-      searchPeople(query, controller.signal, scope)
+      searchPeople(query, controller.signal)
         .then((found) => {
           setMatches(found);
           setActive(0);

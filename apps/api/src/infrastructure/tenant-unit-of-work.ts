@@ -20,8 +20,9 @@ export const requireTenantId = (
 
 /**
  * Runs one tenant-scoped unit of work. The local transaction setting is reset
- * automatically on commit/rollback, so a pooled connection cannot leak tenant
- * context into a later request.
+ * automatically on commit/rollback, and a connection that could not be rolled
+ * back is closed, so a pooled connection cannot leak tenant context into a
+ * later request.
  */
 export const withTenantTransaction = async <T>(
   pool: Pool,
@@ -32,6 +33,7 @@ export const withTenantTransaction = async <T>(
   if (!normalizedTenantId) throw new TenantContextRequiredError();
 
   const client = await pool.connect();
+  let contextLeftOver = false;
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config($1, $2, true)", [
@@ -42,9 +44,13 @@ export const withTenantTransaction = async <T>(
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    // Without the rollback the connection still carries this tenant's context:
+    // close it, and report the failure that led here.
+    await client.query("ROLLBACK").catch(() => {
+      contextLeftOver = true;
+    });
     throw error;
   } finally {
-    client.release();
+    client.release(contextLeftOver);
   }
 };

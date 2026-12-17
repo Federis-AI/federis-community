@@ -86,7 +86,7 @@ export function SovereigntyEnforcementPage({ onNavigate, canOpen }: { onNavigate
       {tab === "enforcement" && (overview ? <EnforcementPanel enforcement={overview.enforcement} canOpen={canOpen} onOpen={onNavigate} /> : <div className="skeleton-card" style={{ height: 260 }} aria-busy="true" />)}
       {tab === "routing" && <RoutingPanel regions={overview?.regions ?? []} />}
       {tab === "regions" && (overview ? <RegionsTable regions={overview.regions} totalRequests={overview.totals.requests} windowDays={days} /> : <div className="skeleton-card" style={{ height: 200 }} aria-busy="true" />)}
-      {tab === "rules" && <RulesPanel permitted={allowed ?? null} regionNames={overview?.regions.map((region) => region.region) ?? []} canOpen={canOpen} onOpen={onNavigate} />}
+      {tab === "rules" && <RulesPanel permitted={allowed ?? null} canOpen={canOpen} onOpen={onNavigate} />}
       {tab === "violations" && <ViolationsLog windowDays={days} />}
       {tab === "regulatory" && <RegulatoryPanel canOpen={canOpen} onOpen={onNavigate} />}
     </GovScope>
