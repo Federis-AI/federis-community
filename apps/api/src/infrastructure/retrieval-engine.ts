@@ -993,6 +993,9 @@ export class ProviderBackedRetrievalEngine implements RetrievalEngine {
     // re-searching the original question after entity searches already ran)
     // which would otherwise trigger a redundant embedding/provider call for
     // text already searched a moment ago.
+    // Reasons the search ran in a reduced mode (keyword only, no embedding
+    // model selected): reported on the result as degraded.
+    const degradedReasons = new Set<string>();
     const searchCache = new Map<string, Promise<RetrievalSearchMatch[]>>();
     const runSearch = (searchQuestion: string): Promise<RetrievalSearchMatch[]> => {
       const cached = searchCache.get(searchQuestion);
@@ -1010,6 +1013,7 @@ export class ProviderBackedRetrievalEngine implements RetrievalEngine {
           requesterRoles: input.requesterRoles,
           requesterDepartment: input.requesterDepartment,
           asOf: input.asOf,
+          onDegraded: (reason: string) => degradedReasons.add(reason),
           limit: this.candidateTopK,
           ...(input.requestedModel ? { requestedModel: input.requestedModel } : {})
         });
@@ -1352,8 +1356,9 @@ export class ProviderBackedRetrievalEngine implements RetrievalEngine {
         classification: document.classification,
         score: Number(score.toFixed(2))
       })),
-      reasoning:
-        selectedForContext.length === 0
+      reasoning: [
+        ...[...degradedReasons].map((reason) => `Retrieval degraded — ${reason}`),
+        ...(selectedForContext.length === 0
           ? [
               "No approved documents matched the request inside the allowed sovereignty and classification boundary.",
               retrievalStrategy === "specific_record_fallback_no_match"
@@ -1373,9 +1378,11 @@ export class ProviderBackedRetrievalEngine implements RetrievalEngine {
                   : `Ranking mode: weighted pseudo-semantic retrieval across title, body, tags, and department metadata.`,
               `Matched departments: ${[...matchedDepartments].join(", ")}.`,
               `Retrieval strategy: ${retrievalStrategy} (candidates considered: ${candidateCount}, ranked: ${trustedApproved.length}, evidence selected: ${selectedForContext.length}).`
-            ],
+            ])
+      ],
       searchedRegions: [...sovereigntyDecision.allowedRegions],
       excludedDocumentIds,
+      ...(degradedReasons.size > 0 ? { degraded: { reasons: [...degradedReasons] } } : {}),
       evidenceScore: Number(evidenceScore.toFixed(2)),
       retrievalStrategy,
       candidateCount,

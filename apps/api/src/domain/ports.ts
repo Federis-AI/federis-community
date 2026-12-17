@@ -103,6 +103,11 @@ export type RetrievalSearchInput = {
    * core banking) return nothing for it. Defaults to "answer".
    */
   purpose?: "answer" | "audit";
+  /**
+   * Called when the search had to fall back (e.g. keyword search only, no
+   * embedding model selected), so the result can be marked degraded.
+   */
+  onDegraded?: (reason: string) => void;
 };
 
 export type RetrievalSearchMatch = {

@@ -6,6 +6,7 @@ import type { CustomDocumentType, DataConnector, DataDomain, DocumentSourceRespo
 import { DataConnectorsSection } from "../components/ingestion/DataConnectorsSection.js";
 import { DocumentSourcesSection } from "../components/ingestion/DocumentSourcesSection.js";
 import { IngestionQueueSection } from "../components/ingestion/IngestionQueueSection.js";
+import { KnowledgeEmbeddingSection } from "../components/ingestion/KnowledgeEmbeddingSection.js";
 import { ModelRegistrySection } from "../components/ingestion/ModelRegistrySection.js";
 import type { DepartmentOption, IngestionContext } from "../components/ingestion/context.js";
 import { IngestionOverview } from "../components/ingestion/IngestionOverview.js";
@@ -47,6 +48,7 @@ export function IngestionPage({ activeTenant, activeWorkspace, actorId }: Ingest
   const [departmentsList, setDepartmentsList] = useState<DepartmentOption[]>([]);
   const [dataDomainsList, setDataDomainsList] = useState<DataDomain[]>([]);
   const [tenantRegion, setTenantRegion] = useState<IngestionContext["tenantRegion"]>(null);
+  const [embeddingRevision, setEmbeddingRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,7 +148,8 @@ export function IngestionPage({ activeTenant, activeWorkspace, actorId }: Ingest
       <IngestionQueueSection ctx={ctx} />
       <DocumentSourcesSection ctx={ctx} />
       <DataConnectorsSection ctx={ctx} />
-      <ModelRegistrySection ctx={ctx} />
+      <ModelRegistrySection ctx={ctx} revision={embeddingRevision} onSaved={() => setEmbeddingRevision((value) => value + 1)} />
+      <KnowledgeEmbeddingSection revision={embeddingRevision} onChanged={() => setEmbeddingRevision((value) => value + 1)} />
       {toastHost}
     </GovScope>
   );

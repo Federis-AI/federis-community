@@ -1,3 +1,4 @@
+import type { ApprovedModelRecord } from "@federis/contracts";
 import type { EmbeddingAdapter } from "../domain/ports.js";
 
 type ExternalHttpEmbeddingAdapterOptions = {
@@ -276,3 +277,20 @@ export const buildEmbeddingAdapter = (
         fetcher: options.fetcher ?? fetch
       })
     : new DeterministicLocalEmbeddingAdapter();
+
+/** Use the deployed model's endpoint and served name for all embedding callers. */
+export const buildCatalogEmbeddingAdapter = (
+  model: ApprovedModelRecord,
+  options: { timeoutMs: number; fetcher: typeof fetch }
+): EmbeddingAdapter => {
+  if (!model.endpointUrl) throw new Error(`Embedding model ${model.id} has no endpoint.`);
+  const endpoint = model.endpointUrl.replace(/\/+$/u, "");
+  return buildEmbeddingAdapter({
+    mode: "http",
+    endpoint: endpoint.endsWith("/embeddings") ? endpoint : `${endpoint}/embeddings`,
+    model: model.runtimeTarget === "vllm" ? model.id : model.providerModelId,
+    ...(model.apiKey ? { apiKey: model.apiKey } : {}),
+    timeoutMs: Math.max(options.timeoutMs, 30_000),
+    fetcher: options.fetcher
+  });
+};

@@ -27,7 +27,7 @@ import { validateArtifactBytes } from "../infrastructure/chat-artifacts.js";
 import { documentTextExtractor, extractDocumentText, resolveDocumentMimeType } from "../infrastructure/document-text-extraction.js";
 import { fitImage } from "../infrastructure/image-resize.js";
 import type { ChatOwner } from "../infrastructure/chat-repository.js";
-import { buildEmbeddingAdapter } from "../infrastructure/embedding-adapter.js";
+import { buildEmbeddingAdapter, buildCatalogEmbeddingAdapter } from "../infrastructure/embedding-adapter.js";
 import { fetchRemoteImage, RemoteImageFetchError } from "../infrastructure/remote-image-fetch.js";
 import { buildIntegrationFetcher } from "../infrastructure/integration-fetch.js";
 import { evaluateModelDeploymentEligibility } from "../infrastructure/model-governance.js";
@@ -2056,15 +2056,8 @@ export const openAiCompatibleRoutes: FastifyPluginAsync = async (app) => {
       (model) => model.id === input.model && model.task === "embed" && Boolean(model.endpointUrl)
     );
     try {
-      const adapter = catalogEmbeddingModel ? buildEmbeddingAdapter({
-        mode: "http",
-        endpoint: catalogEmbeddingModel.endpointUrl!.replace(/\/+$/u, "").endsWith("/embeddings")
-          ? catalogEmbeddingModel.endpointUrl!
-          : `${catalogEmbeddingModel.endpointUrl!.replace(/\/+$/u, "")}/embeddings`,
-        // Model Factory's vLLM deploys serve the catalog id (--served-model-name).
-        model: catalogEmbeddingModel.runtimeTarget === "vllm" ? catalogEmbeddingModel.id : catalogEmbeddingModel.providerModelId,
-        ...(catalogEmbeddingModel.apiKey ? { apiKey: catalogEmbeddingModel.apiKey } : {}),
-        timeoutMs: Math.max(app.config.FEDERIS_EMBEDDING_TIMEOUT_MS, 30_000),
+      const adapter = catalogEmbeddingModel ? buildCatalogEmbeddingAdapter(catalogEmbeddingModel, {
+        timeoutMs: app.config.FEDERIS_EMBEDDING_TIMEOUT_MS,
         fetcher: buildIntegrationFetcher(app.config)
       }) : buildEmbeddingAdapter({
         mode: app.config.FEDERIS_EMBEDDING_PROVIDER_MODE,

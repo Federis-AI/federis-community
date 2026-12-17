@@ -54,6 +54,7 @@ import { workspaceAdminRoutes } from "./routes/workspace-admin.js";
 import { dataDomainAdminRoutes } from "./routes/data-domain-admin.js";
 import { userInvitationRoutes } from "./routes/user-invitations.js";
 import { databaseCatalogAdminRoutes } from "./routes/database-catalog-admin.js";
+import { knowledgeEmbeddingAdminRoutes } from "./routes/knowledge-embedding-admin.js";
 import { modelRegistryAdminRoutes } from "./routes/model-registry-admin.js";
 import { gpuSchedulingRoutes } from "./routes/gpu-scheduling.js";
 import { registerTenantAdminRoutes } from "./routes/tenant-admin.js";
@@ -1850,6 +1851,7 @@ export const createApp = (options?: {
   app.register(myApiKeyRoutes);
   app.register(databaseCatalogAdminRoutes);
   app.register(modelRegistryAdminRoutes);
+  app.register(knowledgeEmbeddingAdminRoutes);
   app.register(gpuSchedulingRoutes);
   app.register(registerTenantAdminRoutes);
   app.register(policySimulationRoutes);

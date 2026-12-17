@@ -134,3 +134,20 @@ Supported credential headers on `/v1/*`:
 | `403` | `subject_mismatch` / `api_key_authentication_failed` | Token subject mismatch or insufficient API key scope |
 | `429` | `rate_limit_exceeded` | Request or token quota exceeded |
 | `503` | `DATABASE_UNAVAILABLE` | PostgreSQL pool unavailable for persistence-backed endpoints |
+
+## Knowledge embedding models
+
+With OpenSearch, Postgres and `FEDERIS_MODEL_REGISTRY_ENABLED=true`, knowledge ingestion and search use the tenant's Model Registry embedding role. Saving `embeddingModelId` at `PUT /api/admin/model-registry/role-assignment` probes the deployed endpoint and stores its vector size. An unavailable model or dimension mismatch returns 400 without changing the assignment.
+
+Without a selected model, ingestion fails with instructions to select one. Search uses keywords and returns `retrieval.degraded.reasons`. Each model and vector size has its own index; reads, re-embedding and cleanup are tenant filtered.
+
+Platform admins and DevOps can use the Knowledge embeddings panel on the Knowledge Base page, or these tenant-scoped endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/knowledge/embedding` | Active, selected and target model, dimensions, status, counts and error |
+| POST | `/api/admin/knowledge/embedding/confirm` | Verify matching document/chunk counts and atomically activate the ready target |
+| POST | `/api/admin/knowledge/embedding/retry` | Rebuild a failed or ready target |
+| POST | `/api/admin/knowledge/embedding/cancel` | Abandon the target and restore the active model's role assignment |
+
+A switch re-embeds the active index in the background. Search keeps using the active model until confirmation, including an empty knowledge base's first selection. Index writes wait during rebuilding and confirmation, then use the current state. Failures retain the old model; successful confirmation deletes the old tenant vectors. Unready switches and count mismatches return 409. Interrupted jobs resume when the tenant's state is next read. Other retrieval modes and deployments without Model Registry retain their existing configuration.

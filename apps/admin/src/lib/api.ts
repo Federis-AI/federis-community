@@ -5213,3 +5213,11 @@ export const setGpuModelBudget = async (deployment: string, gpuMemoryGiB: number
   sendJson<{ ok: true }>("PUT", `/api/admin/gpu/scheduling/models/${encodeURIComponent(deployment)}/budget`, { gpuMemoryGiB });
 
 // ── Federis AI Studio APIs ─────────────────────────────────────────────────
+
+export const fetchKnowledgeEmbedding = async (): Promise<import("@federis/contracts").KnowledgeEmbeddingState | null> => {
+  if (!isLiveMode()) return null;
+  return (await getJson<{ state: import("@federis/contracts").KnowledgeEmbeddingState }>(`${getApiBaseUrl()}/api/admin/knowledge/embedding`)).state;
+};
+
+export const updateKnowledgeEmbedding = async (action: "confirm" | "retry" | "cancel"): Promise<import("@federis/contracts").KnowledgeEmbeddingState> =>
+  (await getJson<{ state: import("@federis/contracts").KnowledgeEmbeddingState }>(`${getApiBaseUrl()}/api/admin/knowledge/embedding/${action}`, { method: "POST" })).state;
