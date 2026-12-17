@@ -135,6 +135,10 @@ jobs:
         env:
           FEDERIS_POSTGRES_TEST_URL: postgresql://postgres:federis@127.0.0.1:5432/federis
         run: pnpm --filter @federis/api exec vitest run test/execution-governance.postgres.test.ts
+      - name: Exercise the department → workspace → user quota hierarchy, invitations and tenant isolation against PostgreSQL
+        env:
+          FEDERIS_POSTGRES_TEST_URL: postgresql://postgres:federis@127.0.0.1:5432/federis
+        run: pnpm --filter @federis/api exec vitest run test/org-hierarchy.postgres.test.ts
       - name: Exercise pool exhaustion and tenant context isolation against PostgreSQL
         env:
           FEDERIS_POSTGRES_TEST_URL: postgresql://postgres:federis@127.0.0.1:5432/federis

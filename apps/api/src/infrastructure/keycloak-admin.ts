@@ -83,6 +83,15 @@ export interface KeycloakEvent {
   details?: Record<string, string>;
 }
 
+export interface KeycloakUserSummary {
+  id: string;
+  username?: string;
+  email?: string;
+  enabled?: boolean;
+  emailVerified?: boolean;
+  requiredActions?: string[];
+}
+
 export class KeycloakAdminClient {
   private baseUrl: string;
   private realm: string;
@@ -387,6 +396,67 @@ export class KeycloakAdminClient {
     });
 
     return { temporaryPassword: password };
+  }
+
+  /**
+   * Creates a Keycloak user for an invitation: no password at all, e-mail not
+   * yet verified, and the required actions the invitation e-mail walks the
+   * user through. Nobody — not the admin either — ever knows a password.
+   */
+  async inviteUser(input: {
+    username: string;
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    requiredActions: string[];
+  }): Promise<{ keycloakUserId: string }> {
+    const response = await this.adminPost(`/admin/realms/${this.realm}/users`, {
+      username: input.username,
+      email: input.email,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      enabled: true,
+      emailVerified: false,
+      requiredActions: input.requiredActions
+    });
+    const keycloakUserId = response.headers.get("Location")?.split("/").pop();
+    if (!keycloakUserId) {
+      throw new Error("Keycloak user creation succeeded but returned no user id in its Location header.");
+    }
+    return { keycloakUserId };
+  }
+
+  /**
+   * Has Keycloak e-mail the user a link that runs `actions` (verify e-mail,
+   * set a password). The link stays valid for `lifespanSeconds`.
+   */
+  async sendExecuteActionsEmail(keycloakUserId: string, actions: string[], lifespanSeconds: number): Promise<void> {
+    const qs = new URLSearchParams({ lifespan: String(Math.max(60, Math.floor(lifespanSeconds))) });
+    await this.adminPut(
+      `/admin/realms/${this.realm}/users/${encodeURIComponent(keycloakUserId)}/execute-actions-email?${qs}`,
+      actions
+    );
+  }
+
+  /** One user, or null when Keycloak has no such user. */
+  async getUser(keycloakUserId: string): Promise<KeycloakUserSummary | null> {
+    const token = await this.getAccessToken();
+    const response = await fetch(
+      `${this.baseUrl}/admin/realms/${this.realm}/users/${encodeURIComponent(keycloakUserId)}`,
+      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) }
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`Keycloak admin GET user ${keycloakUserId} failed: ${response.status}`);
+    }
+    return (await response.json()) as KeycloakUserSummary;
+  }
+
+  /** The user with exactly this e-mail address, if any. */
+  async findUserByEmail(email: string): Promise<KeycloakUserSummary | null> {
+    const qs = new URLSearchParams({ email, exact: "true" });
+    const users = await this.adminGet<KeycloakUserSummary[]>(`/admin/realms/${this.realm}/users?${qs}`);
+    return users.find((user) => user.email?.toLowerCase() === email.toLowerCase()) ?? null;
   }
 
   async getIdentityProviders(): Promise<KeycloakIdentityProvider[]> {

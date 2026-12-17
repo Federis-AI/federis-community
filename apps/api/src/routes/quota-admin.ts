@@ -149,6 +149,8 @@ export const quotaAdminRoutes: FastifyPluginAsync = async (app) => {
       if (deptRow.rows[0]?.code) {
         app.platform.quotaEngine.invalidate(tenantId, deptRow.rows[0].code);
       }
+      // Workspaces this department owns cache its limits under their own keys.
+      app.platform.quotaEngine.invalidateTenant(tenantId);
 
       return { quota: result.rows[0] };
     } catch (err) {
@@ -495,6 +497,117 @@ export const quotaAdminRoutes: FastifyPluginAsync = async (app) => {
       );
 
       return { models };
+    } finally {
+      client.release();
+    }
+  });
+
+  // ── Quota hierarchy (department → workspace → user) ─────────────────────
+
+  // GET /api/admin/quotas/hierarchy — every department with the workspaces it
+  // owns: limits and this month's usage at each level. Workspace usage is part
+  // of its department's (both are charged by the same reservation).
+  app.get("/api/admin/quotas/hierarchy", auth, async (request) => {
+    const tenantId = request.user?.tenantId ?? installationTenant(request.server.config);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config($1, $2, true)", ["app.current_tenant_id", tenantId]);
+      const departments = await client.query(
+        `SELECT d.dept_id, d.name, d.code, d.status, d.token_budget_monthly,
+                d.rate_limit_rpm, d.rate_limit_tokens_per_min, d.max_concurrent_requests,
+                COALESCE(u.tokens_consumed, 0) AS tokens_consumed_mtd,
+                COALESCE(u.api_calls, 0) AS requests_mtd
+         FROM federis_departments d
+         LEFT JOIN federis_department_usage u
+           ON u.tenant_id = d.tenant_id AND u.dept_id = d.dept_id
+          AND u.period_start = date_trunc('month', NOW())::date
+         WHERE d.tenant_id = $1 AND d.status <> 'ARCHIVED'
+         ORDER BY d.name`,
+        [tenantId]
+      );
+      const workspaces = await client.query(
+        `SELECT w.workspace_id, w.name, w.code, w.status, w.owner_dept_id,
+                w.token_budget_monthly, w.rate_limit_rpm, w.rate_limit_tokens_per_min,
+                w.max_concurrent_requests,
+                COALESCE(u.tokens_consumed, 0) AS tokens_consumed_mtd,
+                COALESCE(u.api_calls, 0) AS requests_mtd
+         FROM federis_workspaces w
+         LEFT JOIN federis_workspace_usage u
+           ON u.tenant_id = w.tenant_id AND u.workspace_id = w.workspace_id
+          AND u.period_start = date_trunc('month', NOW())::date
+         WHERE w.tenant_id = $1 AND w.status <> 'ARCHIVED'
+         ORDER BY w.name`,
+        [tenantId]
+      );
+      await client.query("COMMIT");
+      const byOwner = new Map<string | null, unknown[]>();
+      for (const workspace of workspaces.rows as Array<{ owner_dept_id: string | null }>) {
+        const list = byOwner.get(workspace.owner_dept_id) ?? [];
+        list.push(workspace);
+        byOwner.set(workspace.owner_dept_id, list);
+      }
+      return {
+        period: new Date().toISOString().slice(0, 7),
+        departments: (departments.rows as Array<{ dept_id: string }>).map((department) => ({
+          ...department,
+          workspaces: byOwner.get(department.dept_id) ?? []
+        })),
+        unownedWorkspaces: byOwner.get(null) ?? []
+      };
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  // GET /api/admin/quotas/decisions — the audited quota decisions, newest first.
+  // Filter by ?outcome=DENIED, ?userId=, ?workspaceId=, ?deptId=, ?requestId=.
+  app.get("/api/admin/quotas/decisions", auth, async (request) => {
+    const tenantId = request.user?.tenantId ?? installationTenant(request.server.config);
+    const query = z
+      .object({
+        outcome: z.enum(["ALLOWED", "DENIED"]).optional(),
+        userId: z.string().min(1).optional(),
+        workspaceId: z.string().min(1).optional(),
+        deptId: z.string().min(1).optional(),
+        requestId: z.string().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(500).default(100)
+      })
+      .parse(request.query ?? {});
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config($1, $2, true)", ["app.current_tenant_id", tenantId]);
+      const result = await client.query(
+        `SELECT decision_id, request_id, user_id, dept_id, workspace_id, stage, outcome,
+                deciding_scope, limit_type, reason, details, created_at
+         FROM federis_quota_decisions
+         WHERE tenant_id = $1
+           AND ($2::text IS NULL OR outcome = $2)
+           AND ($3::text IS NULL OR user_id = $3)
+           AND ($4::text IS NULL OR workspace_id = $4)
+           AND ($5::text IS NULL OR dept_id = $5)
+           AND ($6::text IS NULL OR request_id = $6)
+         ORDER BY created_at DESC
+         LIMIT $7`,
+        [
+          tenantId,
+          query.outcome ?? null,
+          query.userId ?? null,
+          query.workspaceId ?? null,
+          query.deptId ?? null,
+          query.requestId ?? null,
+          query.limit
+        ]
+      );
+      await client.query("COMMIT");
+      return { decisions: result.rows };
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
     } finally {
       client.release();
     }

@@ -1,6 +1,6 @@
 import type { AdminOverview, Classification, DataDomain } from "@federis/contracts";
 
-import { getApiBaseUrl, getJson } from "./api.js";
+import { getApiBaseUrl, getJson, postJson } from "./api.js";
 
 // The access console: governed users, roles, API keys, workspaces and data
 // domains, as the API holds them.
@@ -13,7 +13,21 @@ export type CatalogModel = AdminOverview["modelCatalog"]["models"][number];
 export type { Classification, DataDomain };
 
 export type Department = { dept_id: string; name: string; code: string };
-export type Workspace = { workspace_id: string; name: string; code: string; description?: string; status: string; user_count?: number };
+export type Workspace = {
+  workspace_id: string;
+  name: string;
+  code: string;
+  description?: string;
+  status: string;
+  user_count?: number;
+  owner_dept_id?: string | null;
+  owner_dept_name?: string | null;
+  token_budget_monthly?: number | string;
+  rate_limit_rpm?: number | null;
+  rate_limit_tokens_per_min?: number | null;
+  max_concurrent_requests?: number | null;
+  data_domain_ids?: string[];
+};
 /** A member of a workspace or a data domain. */
 export type Member = { id: string; display_name?: string };
 
@@ -79,3 +93,100 @@ export const KEY_APPLICATIONS: ReadonlyArray<[string, string]> = [
   ["compliance-reporting", "Compliance Reporting"],
   ["custom-integration", "Custom Integration"]
 ];
+
+// ── Workspaces: owning department, limits, data-domain links ───────────────
+// A workspace may be owned by one department; quota then rolls up
+// department → workspace → user, and the tightest limit applies.
+
+export type WorkspaceLimits = {
+  token_budget_monthly?: number;
+  rate_limit_rpm?: number | null;
+  rate_limit_tokens_per_min?: number | null;
+  max_concurrent_requests?: number | null;
+};
+
+const sendJson = <T>(method: "PUT" | "DELETE", url: string, body?: unknown): Promise<T> =>
+  getJson<T>(url, {
+    method,
+    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  });
+
+export const setWorkspaceOwner = (workspaceId: string, ownerDeptId: string | null) =>
+  sendJson<{ success: boolean; data: Workspace }>("PUT", `${getApiBaseUrl()}/api/admin/workspaces/${encodeURIComponent(workspaceId)}`, { owner_dept_id: ownerDeptId });
+
+export const setWorkspaceLimits = (workspaceId: string, limits: WorkspaceLimits) =>
+  sendJson<{ success: boolean; data: Workspace }>("PUT", `${getApiBaseUrl()}/api/admin/workspaces/${encodeURIComponent(workspaceId)}/quota`, limits);
+
+export type LinkedDataDomain = { domain_id: string; domain_name: string; domain_type: string; classification: string };
+
+export const fetchWorkspaceDataDomains = (workspaceId: string) =>
+  getJson<{ success: boolean; data: LinkedDataDomain[] }>(`${getApiBaseUrl()}/api/admin/workspaces/${encodeURIComponent(workspaceId)}/data-domains`);
+
+export const linkWorkspaceDataDomain = (workspaceId: string, domainId: string) =>
+  postJson<{ success: boolean }>(`${getApiBaseUrl()}/api/admin/workspaces/${encodeURIComponent(workspaceId)}/data-domains`, { domain_id: domainId });
+
+export const unlinkWorkspaceDataDomain = (workspaceId: string, domainId: string) =>
+  sendJson<{ success: boolean }>("DELETE", `${getApiBaseUrl()}/api/admin/workspaces/${encodeURIComponent(workspaceId)}/data-domains/${encodeURIComponent(domainId)}`);
+
+/** "No limit" for an empty field, otherwise a whole number above zero (null when not one). */
+export const parseLimit = (value: string): number | null | undefined => {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const number = Number(trimmed);
+  return Number.isInteger(number) && number > 0 ? number : undefined;
+};
+
+// ── Invitations ────────────────────────────────────────────────────────────
+// Provisioning a user sends an invitation through Keycloak; its status moves
+// PENDING → SENT → ACCEPTED (or FAILED / EXPIRED / REVOKED).
+
+export type InvitationStatus = "PENDING" | "SENT" | "ACCEPTED" | "FAILED" | "EXPIRED" | "REVOKED";
+export type Invitation = {
+  invitation_id: string;
+  email: string;
+  display_name: string;
+  dept_id: string | null;
+  workspace_ids: string[];
+  data_domain_ids: string[];
+  status: InvitationStatus;
+  last_error: string | null;
+  sent_at: string | null;
+  expires_at: string | null;
+  accepted_at: string | null;
+  created_at: string;
+};
+
+export type InvitationInput = {
+  email: string;
+  display_name: string;
+  dept_id?: string | null;
+  workspace_ids?: string[];
+  data_domain_ids?: string[];
+};
+
+export const INVITATION_STATUS_TONE: Record<InvitationStatus, "success" | "warning" | "danger" | "neutral" | "info"> = {
+  PENDING: "neutral",
+  SENT: "info",
+  ACCEPTED: "success",
+  FAILED: "danger",
+  EXPIRED: "warning",
+  REVOKED: "neutral"
+};
+
+/** What an admin can do with an invitation in its current status. */
+export const invitationActions = (status: InvitationStatus): { resend: boolean; revoke: boolean } => ({
+  resend: status === "SENT" || status === "FAILED" || status === "EXPIRED",
+  revoke: status !== "ACCEPTED" && status !== "REVOKED"
+});
+
+export const fetchInvitations = () =>
+  getJson<{ success: boolean; data: Invitation[] }>(`${getApiBaseUrl()}/api/admin/users/invitations`);
+
+export const createInvitation = (input: InvitationInput) =>
+  postJson<{ success: boolean; data: Invitation }>(`${getApiBaseUrl()}/api/admin/users/invitations`, input);
+
+export const resendInvitation = (invitationId: string) =>
+  postJson<{ success: boolean; data: Invitation }>(`${getApiBaseUrl()}/api/admin/users/invitations/${encodeURIComponent(invitationId)}/resend`, {});
+
+export const revokeInvitation = (invitationId: string) =>
+  sendJson<{ success: boolean; data: Invitation }>("DELETE", `${getApiBaseUrl()}/api/admin/users/invitations/${encodeURIComponent(invitationId)}`);
