@@ -282,12 +282,16 @@ export const buildPlatform = (options?: {
       "FEDERIS_SEMANTIC_CACHE_ENABLED=true requires FEDERIS_SEMANTIC_CACHE_REDIS_URL (or _FILE) to be set."
     );
   }
+  const knowledgeEmbeddingHolder: { current?: KnowledgeEmbeddingService } = {};
   const semanticCache = buildSemanticCache(
     config.FEDERIS_SEMANTIC_CACHE_ENABLED && config.FEDERIS_SEMANTIC_CACHE_REDIS_URL
       ? {
           enabled: true,
           redisUrl: config.FEDERIS_SEMANTIC_CACHE_REDIS_URL,
           embeddingProvider: embeddingAdapter,
+          ...(config.FEDERIS_MODEL_REGISTRY_ENABLED ? {
+            tenantEmbeddingResolver: async (tenantId: string) => (await knowledgeEmbeddingHolder.current?.resolve(tenantId))?.read
+          } : {}),
           similarityThreshold: config.FEDERIS_SEMANTIC_CACHE_SIMILARITY_THRESHOLD,
           ttlMs: config.FEDERIS_SEMANTIC_CACHE_TTL_MS,
           maxEntriesPerBucket: config.FEDERIS_SEMANTIC_CACHE_MAX_ENTRIES_PER_BUCKET,
@@ -319,7 +323,6 @@ export const buildPlatform = (options?: {
       ? { embeddingAdapter, vectorDimensions: config.FEDERIS_EMBEDDING_DIMENSIONS }
       : {};
 
-  const knowledgeEmbeddingHolder: { current?: KnowledgeEmbeddingService } = {};
   const tenantEmbeddingOptions = config.FEDERIS_MODEL_REGISTRY_ENABLED && options?.postgresPool
     ? { tenantEmbeddings: {
         resolve: (tenantId: string) => knowledgeEmbeddingHolder.current!.resolve(tenantId),
@@ -451,6 +454,7 @@ export const buildPlatform = (options?: {
   const knowledgeEmbedding = modelRegistryModule && options?.postgresPool && baseRetrievalProvider instanceof OpenSearchRetrievalProvider
     ? new KnowledgeEmbeddingService({
         repository: new KnowledgeEmbeddingStateRepository(options.postgresPool),
+        onModelChanged: (tenantId) => semanticCache.invalidateForTenant!(tenantId),
         store: baseRetrievalProvider,
         baseIndex: config.FEDERIS_OPENSEARCH_INDEX,
         selectedModel: async (tenantId) => (await modelRegistryModule.service.getRoleAssignment(tenantId))?.embeddingModelId ?? null,

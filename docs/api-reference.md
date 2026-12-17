@@ -151,3 +151,9 @@ Platform admins and DevOps can use the Knowledge embeddings panel on the Knowled
 | POST | `/api/admin/knowledge/embedding/cancel` | Abandon the target and restore the active model's role assignment |
 
 A switch re-embeds the active index in the background. Search keeps using the active model until confirmation, including an empty knowledge base's first selection. Index writes wait during rebuilding and confirmation, then use the current state. Failures retain the old model; successful confirmation deletes the old tenant vectors. Unready switches and count mismatches return 409. Interrupted jobs resume when the tenant's state is next read. Other retrieval modes and deployments without Model Registry retain their existing configuration.
+
+### Tenant semantic cache
+
+When Model Registry is enabled, the semantic response cache resolves the tenant's active knowledge embedding model for each lookup and write. An absent or unavailable model skips caching; no local fallback vectors are stored. Model identity and vector size are checked along with tenant, data domain and role. Selecting, confirming or cancelling an embedding change clears that tenant's entries; other tenants retain theirs. Embedding adapters are resolved afresh, and invalidation generations prevent in-flight embeddings from restoring cleared entries.
+
+`FEDERIS_SEMANTIC_CACHE_MAX_ENTRIES_PER_BUCKET` now caps the entire tenant list across domains and models. Individual entries retain their configured TTL even when later writes refresh the list's expiry. Redis keys use a new `v2` namespace, so old static-model vectors are never reused and expire under their original TTL. Deployments without Model Registry retain their configured static embedding provider.

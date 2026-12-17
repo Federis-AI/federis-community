@@ -69,11 +69,19 @@ export interface EmbeddingProvider {
   generateEmbeddings(texts: string[]): Promise<number[][]> | number[][];
 }
 
+export type TenantCacheEmbedding = {
+  modelId: string;
+  adapter: EmbeddingProvider;
+  dimensions?: number;
+};
+
 export interface SemanticCacheOptions {
   redisUrl: string;
   embeddingProvider: EmbeddingProvider;
+  tenantEmbeddingResolver?: (tenantId: string) => Promise<TenantCacheEmbedding | undefined>;
   similarityThreshold?: number;
   ttlMs?: number;
+  /** Maximum entries across all domains/models of one tenant. */
   maxEntriesPerBucket?: number;
   keyPrefix?: string;
   onError?: (error: unknown, operation: string) => void;
@@ -85,6 +93,8 @@ const DEFAULT_MAX_ENTRIES_PER_BUCKET = 200;
 const REDIS_TIMEOUT_MS = 750;
 
 type StoredEntry = {
+  modelId: string;
+  dataDomainId: string;
   role: string;
   question: string;
   embedding: number[];
@@ -94,7 +104,8 @@ type StoredEntry = {
 };
 
 const cosineSimilarity = (a: number[], b: number[]): number => {
-  const len = Math.min(a.length, b.length);
+  if (a.length !== b.length || !a.length) return 0;
+  const len = a.length;
   let dot = 0;
   let normA = 0;
   let normB = 0;
@@ -129,6 +140,7 @@ class RedisSemanticCache implements SemanticCache {
 
   private readonly client: RedisClientType;
   private readonly embeddingProvider: EmbeddingProvider;
+  private readonly tenantEmbeddingResolver?: SemanticCacheOptions["tenantEmbeddingResolver"];
   private readonly similarityThreshold: number;
   private readonly ttlMs: number;
   private readonly maxEntriesPerBucket: number;
@@ -137,6 +149,7 @@ class RedisSemanticCache implements SemanticCache {
 
   constructor(options: SemanticCacheOptions) {
     this.embeddingProvider = options.embeddingProvider;
+    this.tenantEmbeddingResolver = options.tenantEmbeddingResolver;
     this.similarityThreshold = options.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.maxEntriesPerBucket = options.maxEntriesPerBucket ?? DEFAULT_MAX_ENTRIES_PER_BUCKET;
@@ -154,12 +167,33 @@ class RedisSemanticCache implements SemanticCache {
     this.client.on("error", () => undefined);
   }
 
-  private bucketKey(tenantId: string, dataDomainId: string): string {
-    return `${this.keyPrefix}bucket:${tenantId}:${dataDomainId}`;
+  // One bounded list for all domains/models of a tenant. v2 never reads legacy static-model vectors.
+  private bucketKey(tenantId: string): string {
+    return `${this.keyPrefix}v2:tenant:${encodeURIComponent(tenantId)}`;
+  }
+
+  private epochKey(tenantId: string): string {
+    return `${this.bucketKey(tenantId)}:epoch`;
+  }
+
+  private async resolve(tenantId: string): Promise<TenantCacheEmbedding | undefined> {
+    // Resolve afresh: no adapter/embedding lookup survives a model change.
+    return this.tenantEmbeddingResolver
+      ? this.tenantEmbeddingResolver(tenantId)
+      : { modelId: "static", adapter: this.embeddingProvider };
+  }
+
+  private modelKey(target: TenantCacheEmbedding): string {
+    return JSON.stringify([target.modelId, target.dimensions ?? null]);
+  }
+
+  private usable(vector: number[] | undefined, target: TenantCacheEmbedding): vector is number[] {
+    return Boolean(vector?.length && vector.every(Number.isFinite) && vector.some((value) => value !== 0)
+      && (!target.dimensions || vector.length === target.dimensions));
   }
 
   private get registryKey(): string {
-    return `${this.keyPrefix}buckets`;
+    return `${this.keyPrefix}v2:buckets`;
   }
 
   private async connectIfNeeded(): Promise<void> {
@@ -193,13 +227,16 @@ class RedisSemanticCache implements SemanticCache {
     key: SemanticCacheKey,
     question: string
   ): Promise<SemanticCacheLookupResult | null> {
+    const target = await this.resolve(key.tenantId);
+    if (!target) return null;
     await this.connectIfNeeded();
-    const bucketKey = this.bucketKey(key.tenantId, key.dataDomainId);
+    const epoch = await this.client.get(this.epochKey(key.tenantId));
+    const bucketKey = this.bucketKey(key.tenantId);
     const raw = await this.client.lRange(bucketKey, 0, -1);
     if (raw.length === 0) return null;
 
-    const [queryEmbedding] = await this.embeddingProvider.generateEmbeddings([question]);
-    if (!queryEmbedding) return null;
+    const [queryEmbedding] = await target.adapter.generateEmbeddings([question]);
+    if (!this.usable(queryEmbedding, target)) return null;
 
     let best: { entry: StoredEntry; similarity: number } | null = null;
     for (const item of raw) {
@@ -209,7 +246,8 @@ class RedisSemanticCache implements SemanticCache {
       } catch {
         continue;
       }
-      if (entry.role !== key.role) continue;
+      if (entry.role !== key.role || entry.dataDomainId !== key.dataDomainId || entry.modelId !== this.modelKey(target)
+        || Date.now() - entry.cachedAt >= this.ttlMs || !Array.isArray(entry.embedding)) continue;
       const similarity = cosineSimilarity(queryEmbedding, entry.embedding);
       if (similarity >= this.similarityThreshold && (!best || similarity > best.similarity)) {
         best = { entry, similarity };
@@ -217,6 +255,9 @@ class RedisSemanticCache implements SemanticCache {
     }
 
     if (!best) return null;
+    const current = await this.resolve(key.tenantId);
+    if (!current || this.modelKey(current) !== this.modelKey(target)
+      || await this.client.get(this.epochKey(key.tenantId)) !== epoch) return null;
     return {
       retrieval: best.entry.retrieval,
       inference: best.entry.inference,
@@ -247,11 +288,19 @@ class RedisSemanticCache implements SemanticCache {
     retrieval: RetrievalResult,
     inference: InferenceResult
   ): Promise<void> {
+    const target = await this.resolve(key.tenantId);
+    if (!target) return;
     await this.connectIfNeeded();
-    const [embedding] = await this.embeddingProvider.generateEmbeddings([question]);
-    if (!embedding) return;
+    const epoch = await this.client.get(this.epochKey(key.tenantId));
+    const [embedding] = await target.adapter.generateEmbeddings([question]);
+    if (!this.usable(embedding, target)) return;
+    const current = await this.resolve(key.tenantId);
+    if (!current || this.modelKey(current) !== this.modelKey(target)
+      || await this.client.get(this.epochKey(key.tenantId)) !== epoch) return;
 
     const entry: StoredEntry = {
+      modelId: this.modelKey(target),
+      dataDomainId: key.dataDomainId,
       role: key.role,
       question,
       embedding,
@@ -260,10 +309,14 @@ class RedisSemanticCache implements SemanticCache {
       cachedAt: Date.now()
     };
 
-    const bucketKey = this.bucketKey(key.tenantId, key.dataDomainId);
-    await this.client.rPush(bucketKey, JSON.stringify(entry));
-    // Bound bucket size so one high-traffic tenant/domain can't grow this
-    // list unbounded — keep only the most recently written entries.
+    const bucketKey = this.bucketKey(key.tenantId);
+    const encoded = JSON.stringify(entry);
+    await this.client.rPush(bucketKey, encoded);
+    if (await this.client.get(this.epochKey(key.tenantId)) !== epoch) {
+      await this.client.lRem(bucketKey, 0, encoded);
+      return;
+    }
+    // Bound the whole tenant list, across all its domains and models.
     await this.client.lTrim(bucketKey, -this.maxEntriesPerBucket, -1);
     await this.client.expire(bucketKey, Math.ceil(this.ttlMs / 1000));
     await this.client.sAdd(this.registryKey, bucketKey);
@@ -279,9 +332,13 @@ class RedisSemanticCache implements SemanticCache {
 
   private async invalidateForDataDomainUnbounded(tenantId: string, dataDomainId: string): Promise<void> {
     await this.connectIfNeeded();
-    const bucketKey = this.bucketKey(tenantId, dataDomainId);
-    await this.client.del(bucketKey);
-    await this.client.sRem(this.registryKey, bucketKey);
+    await this.client.incr(this.epochKey(tenantId));
+    const bucketKey = this.bucketKey(tenantId);
+    for (const raw of await this.client.lRange(bucketKey, 0, -1)) {
+      let entry: StoredEntry;
+      try { entry = JSON.parse(raw) as StoredEntry; } catch { continue; }
+      if (entry.dataDomainId === dataDomainId) await this.client.lRem(bucketKey, 0, raw);
+    }
   }
 
   async invalidateForTenant(tenantId: string): Promise<void> {
@@ -294,12 +351,10 @@ class RedisSemanticCache implements SemanticCache {
 
   private async invalidateForTenantUnbounded(tenantId: string): Promise<void> {
     await this.connectIfNeeded();
-    const tenantPrefix = this.bucketKey(tenantId, "");
-    const bucketKeys = (await this.client.sMembers(this.registryKey)).filter((key) => key.startsWith(tenantPrefix));
-    if (bucketKeys.length > 0) {
-      await this.client.del(bucketKeys);
-      await this.client.sRem(this.registryKey, bucketKeys);
-    }
+    await this.client.incr(this.epochKey(tenantId));
+    const bucketKey = this.bucketKey(tenantId);
+    await this.client.del(bucketKey);
+    await this.client.sRem(this.registryKey, bucketKey);
   }
 
   async invalidateAll(): Promise<void> {
@@ -314,6 +369,7 @@ class RedisSemanticCache implements SemanticCache {
     await this.connectIfNeeded();
     const bucketKeys = await this.client.sMembers(this.registryKey);
     if (bucketKeys.length > 0) {
+      for (const bucketKey of bucketKeys) await this.client.incr(`${bucketKey}:epoch`);
       await this.client.del(bucketKeys);
     }
     await this.client.del(this.registryKey);
