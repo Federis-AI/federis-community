@@ -10,12 +10,13 @@ const AUDIT_TIMEOUT_MS = 15_000;
  * Query GET /api/audit for hash-chain verification and trace-matched events.
  * @param {string} baseUrl
  * @param {string} traceId
+ * @param {string} userId the demo user the request ran as; only read when sign-in is disabled
  * @param {string | undefined} auditToken
  */
-async function fetchAuditVerification(baseUrl, traceId, auditToken) {
+async function fetchAuditVerification(baseUrl, traceId, userId, auditToken) {
   const auditUrl = `${baseUrl}/api/audit?traceId=${encodeURIComponent(traceId)}`;
   /** @type {Record<string, string>} */
-  const headers = { Accept: "application/json" };
+  const headers = { Accept: "application/json", "x-federis-user-id": userId };
   if (auditToken) {
     headers.Authorization = `Bearer ${auditToken}`;
   }
@@ -102,7 +103,7 @@ async function main() {
   console.log(`\nAssistant reply:\n${answer}`);
 
   if (traceId) {
-    await fetchAuditVerification(baseUrl, traceId, auditToken);
+    await fetchAuditVerification(baseUrl, traceId, userId, auditToken);
   }
 }
 

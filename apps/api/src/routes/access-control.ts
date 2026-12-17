@@ -641,7 +641,7 @@ export const directoryMembershipOf = (
   allowedDataDomains: [...(user?.allowedDataDomains ?? [])]
 });
 
-const isLocalAuthBypassAllowed = (request: FastifyRequest): boolean =>
+export const isLocalAuthBypassAllowed = (request: FastifyRequest): boolean =>
   request.server.config.FEDERIS_DEPLOYMENT_PROFILE === "local-demo" &&
   request.server.config.FEDERIS_AUTH_MODE === "disabled" &&
   request.server.config.FEDERIS_ALLOW_LOCAL_AUTH_BYPASS;

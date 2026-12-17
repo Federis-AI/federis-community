@@ -21,10 +21,11 @@ REQUEST_TIMEOUT_SECONDS = 30.0
 AUDIT_TIMEOUT_SECONDS = 15.0
 
 
-def fetch_latest_audit_summary(base_url: str, auth_token: str | None) -> None:
+def fetch_latest_audit_summary(base_url: str, user_id: str, auth_token: str | None) -> None:
     """Verify hash-chain health and display the most recent governed audit events."""
     audit_url = f"{base_url.rstrip('/')}/api/audit?limit=5"
-    headers = {"Accept": "application/json"}
+    # user_id is the demo user the request ran as; only read when sign-in is disabled.
+    headers = {"Accept": "application/json", "x-federis-user-id": user_id}
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
 
@@ -96,7 +97,7 @@ def main() -> int:
     if response.response_metadata:
         print(f"\nResponse metadata: {json.dumps(response.response_metadata, default=str)}")
 
-    fetch_latest_audit_summary(base_url, audit_token)
+    fetch_latest_audit_summary(base_url, user_id, audit_token)
     return 0
 
 
