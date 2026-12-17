@@ -25,7 +25,8 @@
     "prepare": "husky",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "license:check": "node scripts/check-forbidden-licenses.mjs"
+    "license:check": "node scripts/check-forbidden-licenses.mjs",
+    "docs:check": "node scripts/ci/check-docs.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

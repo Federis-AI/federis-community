@@ -13,4 +13,5 @@ Contributions are accepted under [Apache-2.0](https://github.com/Federis-AI/fede
 - [ ] `pnpm test` passes (new tests added for new behavior or bug fixes)
 - [ ] `pnpm build` passes
 - [ ] `pnpm license:check` passes (no GPL/LGPL/AGPL/SSPL production dependencies)
+- [ ] `pnpm docs:check` passes if Markdown changed
 - [ ] Docs updated if environment variables, routes, or setup steps changed
