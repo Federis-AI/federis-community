@@ -404,6 +404,7 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
       logger: Logger;
       metrics?: { incrementCounter: (name: string) => void };
       selectedModel?: (tenantId: string) => Promise<string | null>;
+      onModelChanged?: (tenantId: string) => Promise<void>;
     }
   ) {}
 
@@ -539,7 +540,7 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
     dimensions: number | null,
     actorId?: string
   ): Promise<KnowledgeEmbeddingState> {
-    return this.options.repository.exclusive(tenantId, async () => {
+    const result = await this.options.repository.exclusive(tenantId, async () => {
       if (
         modelId &&
         (!dimensions || !Number.isInteger(dimensions) || dimensions < 1)
@@ -618,6 +619,8 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
       }
       return after;
     });
+    await this.options.onModelChanged?.(tenantId);
+    return result;
   }
 
   /** Run the re-embedding job again after a failure or a count mismatch. */
@@ -661,7 +664,7 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
     tenantId: string,
     actorId?: string
   ): Promise<KnowledgeEmbeddingState> {
-    return this.options.repository.exclusive(tenantId, async () => {
+    const result = await this.options.repository.exclusive(tenantId, async () => {
       const { before, after } = await this.options.repository.update(
         tenantId,
         (state) =>
@@ -680,6 +683,8 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
       }
       return after;
     });
+    await this.options.onModelChanged?.(tenantId);
+    return result;
   }
 
   /**
@@ -789,6 +794,7 @@ export class KnowledgeEmbeddingService implements TenantEmbeddingResolver {
           await this.dropVectors(oldIndex!, tenantId);
       });
     }
+    await this.options.onModelChanged?.(tenantId);
     return result;
   }
 
