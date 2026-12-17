@@ -136,13 +136,14 @@ curl -i http://localhost:4000/v1/chat/completions \
   }'
 ```
 
-The `x-federis-trace-id` and `x-federis-request-id` response headers link the request to its entries in the hash-chained audit ledger. To verify the chain, call:
+The `x-federis-trace-id` and `x-federis-request-id` response headers link the request to its entries in the hash-chained audit ledger. To list them, use the `x-federis-request-id` value and the same demo user:
 
 ```bash
-curl http://localhost:4000/api/audit
+curl -H "x-federis-user-id: admin-fc28dc13" \
+  "http://localhost:4000/api/audit?requestId=<x-federis-request-id>"
 ```
 
-`verification.verified` reports whether the chain is intact. Events are listed only to a signed-in caller from the same tenant, so this unauthenticated call lists none.
+`events` holds each step of the request, and `verification.verified` reports whether the chain is intact. A caller only ever sees its own tenant's events. With sign-in disabled in the local demo, the `x-federis-user-id` header names the demo user whose tenant to read; with Keycloak sign-in it is ignored, and the tenant comes from the caller's token.
 
 The bundled demo model answers from the demo documents with a grounded summary. A model answers only when it is `ACTIVE` in the governed model ledger; any other request is refused, and the refusal is traced and audited too.
 

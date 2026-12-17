@@ -21,11 +21,12 @@ REQUEST_TIMEOUT_SECONDS = 30.0
 AUDIT_TIMEOUT_SECONDS = 15.0
 
 
-def fetch_audit_verification(base_url: str, trace_id: str, auth_token: str | None) -> None:
+def fetch_audit_verification(base_url: str, trace_id: str, user_id: str, auth_token: str | None) -> None:
     """Query the Federis audit ledger for events tied to trace_id."""
     query = urllib.parse.urlencode({"traceId": trace_id})
     audit_url = f"{base_url.rstrip('/')}/api/audit?{query}"
-    headers = {"Accept": "application/json"}
+    # user_id is the demo user the request ran as; only read when sign-in is disabled.
+    headers = {"Accept": "application/json", "x-federis-user-id": user_id}
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
 
@@ -111,7 +112,7 @@ def main() -> int:
     print(f"\nAssistant reply:\n{answer}")
 
     if trace_id:
-        fetch_audit_verification(base_url, trace_id, audit_token)
+        fetch_audit_verification(base_url, trace_id, user_id, audit_token)
     return 0
 
 

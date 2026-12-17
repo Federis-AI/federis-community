@@ -81,7 +81,12 @@ curl -sS http://localhost:4000/v1/embeddings \
   }'
 ```
 
-Response headers always include `x-federis-trace-id` and `x-federis-request-id` for trace correlation in `/api/audit`.
+Response headers always include `x-federis-trace-id` and `x-federis-request-id` for trace correlation in `/api/audit`, which lists only the caller's own tenant's events. In the local demo with sign-in disabled, name the demo user the request ran as:
+
+```bash
+curl -H "x-federis-user-id: admin-fc28dc13" \
+  "http://localhost:4000/api/audit?requestId=<x-federis-request-id>"
+```
 
 ---
 

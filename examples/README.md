@@ -21,7 +21,7 @@ All examples work out of the box against `local-demo` (`docker compose up`) with
 | `FEDERIS_BASE_URL` | `http://localhost:4000` | Base URL of the Federis Control-Plane API |
 | `FEDERIS_API_KEY` | `local-demo-key` | Use a `federis_developer_*` key in authenticated profiles |
 | `FEDERIS_MODEL` | `federis-secure-mini` | Approved model ID from the Federis catalog |
-| `FEDERIS_USER_ID` | `admin-fc28dc13` | Synthetic directory user ID (`local-demo` mode) |
+| `FEDERIS_USER_ID` | `admin-fc28dc13` | Synthetic directory user ID (`local-demo` mode), also sent on `/api/audit` so it lists that user's tenant |
 | `FEDERIS_AUDIT_TOKEN` | _(unset)_ | Optional bearer token (`AUDITOR` / `PLATFORM_ADMIN`) for `/api/audit` in Keycloak mode |
 
 ## Quickstarts
