@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@types/node": "^26.5.0"
+    "@types/node": "^26.6.12"
   },
   "license": "Apache-2.0"
 }
