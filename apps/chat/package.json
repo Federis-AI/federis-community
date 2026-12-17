@@ -13,14 +13,14 @@
   "dependencies": {
     "@federis/contracts": "workspace:*",
     "@federis/realtime-client": "workspace:*",
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.1.1",
-    "esbuild": "^0.28.1",
-    "lucide-react": "^1.42.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.91.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "vite": "^8.2.2",
+    "vite": "^8.4.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
