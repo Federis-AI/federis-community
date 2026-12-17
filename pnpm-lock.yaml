@@ -178,8 +178,8 @@ importers:
         specifier: ^3.3.0
         version: 3.4.0(node-forge@1.4.4)
       '@signpdf/signpdf':
-        specifier: ^3.3.0
-        version: 3.4.0
+        specifier: ^4.1.0
+        version: 4.1.0
       '@signpdf/utils':
         specifier: ^3.3.0
         version: 3.4.0
@@ -1350,13 +1350,17 @@ packages:
     peerDependencies:
       node-forge: '>=1.4.4'
 
-  '@signpdf/signpdf@3.4.0':
-    resolution: {integrity: sha512-7s4t0qJvKjbJRWv5umPZYC1iyxBcPZYV5wMhNPgncj0sMUpvBtJ+aus2va/ETWTsHXRaeYLvtSP/r+xFotlztQ==}
-    engines: {node: '>=12'}
+  '@signpdf/signpdf@4.1.0':
+    resolution: {integrity: sha512-4ZYOoQ02r0ZRL3YgGocoe6m1+U2uEKhacSkPzxq0iyo7w3MeR4eUuj0AG/CjV5U2s0D/1Q6fZ4iQ46LLwZT9aA==}
+    engines: {node: '>=22'}
 
   '@signpdf/utils@3.4.0':
     resolution: {integrity: sha512-8Ayesb0qwk9FrrlotPPaGvNKkIwMeTz4WB43kVu20zA/wcPn2s7J0ZSPqsx+ltVYDglL1wYHQFobgrKDccp3kw==}
     engines: {node: '>=12', yarn: '>=1.22.18'}
+
+  '@signpdf/utils@4.1.0':
+    resolution: {integrity: sha512-/rA3jnn/og52FeGFH4Y0SGhxzUyAHoE5cHG/v7dJEg5Y4R6WNUkbkSRMEN2s+j3OPej3ALC0+Xbc1Uu4ffTyYw==}
+    engines: {node: '>=22', yarn: '>=1.22.18'}
 
   '@smithy/core@3.41.0':
     resolution: {integrity: sha512-fuZ34H1uizS3WgcX9VXG7Uy8od5A5/kCc+CR3NkHLNm2H/BE9AUHG02VIdu8ZB7FYhLqsr/RZbqAoXuOCg/Oxg==}
@@ -2083,8 +2087,8 @@ packages:
     resolution: {integrity: sha512-7yAQpD2UMJzLi1Dqv7qFYnPbaPx7ZfFK6PiIxQ4PfkGPyNyl2Ugx+a/umUonmKqjhM4DnfbMvdX6otXq83soQQ==}
     engines: {node: ^12.20 || >= 14.13}
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
@@ -2297,8 +2301,8 @@ packages:
     resolution: {integrity: sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA==}
     engines: {node: '>= 0.4'}
 
-  is-core-module@2.18.0:
-    resolution: {integrity: sha512-qyax9fgaKOEC4qK8WZn7Q4IcoZC9RC1O1fFxRcRTq/oMMkWT/uXpqpXa12kzWR409zAt1drYN9N9BO26UmBCmw==}
+  is-core-module@2.19.0:
+    resolution: {integrity: sha512-9RFA8t3DI4yJRmG7MC+rbUmT7pRwW+YdIUdHqSmXgsjNdFNRqqWmlZm8iVxqL6SvuGXFK+MUhGZVPa68KUbZHw==}
     engines: {node: '>= 0.4'}
 
   is-date-object@1.1.0:
@@ -3441,7 +3445,7 @@ packages:
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
       '@vitejs/devtools': ^0.7.1 || ^0.8.0
-      esbuild: 0.28.1
+      esbuild: '>=0.28.1'
       jiti: '>=1.21.0'
       less: ^4.0.0
       sass: ^1.70.0
@@ -4569,11 +4573,13 @@ snapshots:
       '@signpdf/utils': 3.4.0
       node-forge: 1.4.4
 
-  '@signpdf/signpdf@3.4.0':
+  '@signpdf/signpdf@4.1.0':
     dependencies:
-      '@signpdf/utils': 3.4.0
+      '@signpdf/utils': 4.1.0
 
   '@signpdf/utils@3.4.0': {}
+
+  '@signpdf/utils@4.1.0': {}
 
   '@smithy/core@3.41.0':
     dependencies:
@@ -5408,7 +5414,7 @@ snapshots:
       node-domexception: 1.0.0
       web-streams-polyfill: 3.3.3
 
-  fflate@0.8.3: {}
+  fflate@0.8.4: {}
 
   file-entry-cache@11.1.5:
     dependencies:
@@ -5645,7 +5651,7 @@ snapshots:
 
   is-callable@1.2.7: {}
 
-  is-core-module@2.18.0:
+  is-core-module@2.19.0:
     dependencies:
       hasown: 2.0.4
 
@@ -6207,7 +6213,7 @@ snapshots:
 
   png-js@3.0.0:
     dependencies:
-      fflate: 0.8.3
+      fflate: 0.8.4
 
   pngjs@7.0.0: {}
 
@@ -6341,7 +6347,7 @@ snapshots:
   resolve@1.22.14:
     dependencies:
       es-errors: 1.3.0
-      is-core-module: 2.18.0
+      is-core-module: 2.19.0
       path-parse: 1.0.7
       supports-preserve-symlinks-flag: 1.0.0
 
