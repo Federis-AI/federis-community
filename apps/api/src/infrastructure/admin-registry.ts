@@ -1265,9 +1265,7 @@ export interface AdminRegistry {
     id: string,
     result: { success: boolean; message: string; recordsIndexed: number }
   ): MaybePromise<DataConnector[]>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   listWorkflowTraces(workflowId: string): MaybePromise<any[]>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   saveWorkflowTrace(trace: any): MaybePromise<void>;
   // Component status methods
   getComponentStatus(componentId: string): MaybePromise<import("@federis/contracts").ComponentStatusRecord | null>;
@@ -1523,14 +1521,10 @@ export class FileBackedAdminRegistry implements AdminRegistry {
     return nextConnectors;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private traces: any[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   listWorkflowTraces(workflowId: string): any[] {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this.traces.filter((t: any) => t.workflowId === workflowId);
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   saveWorkflowTrace(trace: any): void {
     this.traces.push(trace);
   }
@@ -5099,7 +5093,6 @@ export class PostgresAdminRegistry implements AdminRegistry {
     return this.listDataConnectors();
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async listWorkflowTraces(workflowId: string): Promise<any[]> {
     const result = await this.pool.query(
       `select id, workflow_id as "workflowId", status, logs, node_results as "nodeResults", trace_id as "traceId",
@@ -5117,7 +5110,6 @@ export class PostgresAdminRegistry implements AdminRegistry {
     }));
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async saveWorkflowTrace(trace: any): Promise<void> {
     await this.pool.query(
       `insert into federis_workflow_traces (
