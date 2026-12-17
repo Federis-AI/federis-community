@@ -2,7 +2,8 @@ import type { AdminOverview, ClaimReadinessItem, ControlCenterSnapshot, ControlP
 import { Database, Download, KeyRound, Route } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { fetchAdminOverview, fetchAudit, fetchControlCenter, fetchControlPlaneAnalytics, triggerDRDrill } from "../../lib/api.js";
+import { fetchAdminOverview, fetchAudit, fetchControlCenter, fetchControlPlaneAnalytics } from "../../lib/api.js";
+import { ENTERPRISE_FEATURES } from "../../lib/enterprise-features.js";
 import { isAuditEventRelevantToTenant } from "../../lib/audit-events.js";
 import { formatDateTime } from "../../lib/format-date.js";
 import { disasterRecovery, networkSegmentation, operationsFigures } from "../../lib/sovereignty-console.js";
@@ -86,14 +87,14 @@ function ControlDetailModal({ control, onClose, showToast }: { control: ClaimRea
   );
 }
 
-export function SovereigntyFailoverConsole({ activeTenant, activeWorkspace, showToast }: { activeTenant: string; activeWorkspace: string; showToast: Toast }) {
+export function SovereigntyFailoverConsole({ activeTenant, showToast }: { activeTenant: string; activeWorkspace: string; showToast: Toast }) {
   const [controlCenter, setControlCenter] = useState<ControlCenterSnapshot | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [usage, setUsage] = useState<ControlPlaneAnalyticsResponse | null>(null);
   const [usageError, setUsageError] = useState<string | null>(null);
   const [selectedControl, setSelectedControl] = useState<ClaimReadinessItem | null>(null);
-  const [drillRunning, setDrillRunning] = useState(false);
+
   const [drillLog, setDrillLog] = useState<string[]>([]);
 
   const load = useCallback(async () => {
@@ -165,45 +166,14 @@ export function SovereigntyFailoverConsole({ activeTenant, activeWorkspace, show
     }
   };
 
-  const runDrill = async (component: string) => {
-    const isDatabase = component.toLowerCase().includes("database");
-    setDrillRunning(true);
-    setDrillLog([`[DR] Requesting live resilience-provider drill for ${component}...`]);
-    try {
-      const response = await triggerDRDrill({
-        type: isDatabase ? "restore-test" : "partial-failover",
-        scope: { services: [component], regions: ["IN"] },
-        scenario: {
-          name: `${component} recovery validation`,
-          description: `Validate recovery and failover posture for ${component}.`,
-          failureMode: isDatabase ? "database-corruption" : "network-partition",
-          severity: "medium"
-        },
-        restoration: { targetEnvironment: "dr-environment" },
-        validation: {
-          healthChecks: ["readiness", "integrity", "latency"],
-          dataIntegrityTests: ["audit-chain", "configuration-drift"],
-          performanceBaseline: { maxLatencyMs: 500, minThroughputRps: 1 }
-        },
-        rollback: { automatic: true, timeoutMinutes: 15 },
-        metadata: { requestedFrom: "forensics-sovereignty-failover-controls", tenant: activeTenant, workspace: activeWorkspace }
-      });
-      setDrillLog([
-        `[DR] Provider accepted drill ${response.drillId || response.id || "unknown"}.`,
-        `[DR] Status: ${response.status || "unknown"}.`,
-        `[DR] Type: ${response.type || "unknown"}.`,
-        `[DR] RTO target: ${response.metrics?.rto?.target ?? response.metrics?.rto?.actual ?? "reported by provider"}.`,
-        `[DR] RPO target: ${response.metrics?.rpo?.target ?? response.metrics?.rpo?.actual ?? "reported by provider"}.`
-      ]);
-      await load();
-      showToast(`DR drill request submitted for ${component}.`, "success");
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to start live DR drill.";
-      setDrillLog((previous) => [...previous, "[DR] Provider rejected or failed the drill request.", `[DR] ${message}`]);
-      showToast(message, "error");
-    } finally {
-      setDrillRunning(false);
-    }
+  // Running a failover or restore drill is Backup & DR, an Enterprise Edition
+  // module: the buttons stay and explain that instead of calling a route the
+  // Community Edition does not have.
+  const runDrill = (component: string) => {
+    setDrillLog([
+      `[DR] ${component}: failover and restore drills are part of ${ENTERPRISE_FEATURES["backup-dr"]!.name}, in the Federis AI Enterprise Edition.`,
+      "[DR] It is commercially licensed and not included in the Community Edition, so no drill was run."
+    ]);
   };
 
   return (
@@ -493,7 +463,7 @@ export function SovereigntyFailoverConsole({ activeTenant, activeWorkspace, show
           />
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "14px 0 12px" }}>
             {DRILL_TARGETS.map(({ target, label, Icon }) => (
-              <GovButton key={target} icon={<Icon size={14} aria-hidden="true" />} disabled={drillRunning} onClick={() => void runDrill(target)}>
+              <GovButton key={target} icon={<Icon size={14} aria-hidden="true" />} onClick={() => runDrill(target)}>
                 {label}
               </GovButton>
             ))}

@@ -51,17 +51,7 @@ import { isEnterpriseFeature, withEnterpriseNav } from "./lib/enterprise-feature
 import { EnterpriseFeaturePage } from "./components/enterprise/EnterpriseFeaturePage.js";
 import { useRealtime } from "@federis/realtime-client";
 import { consoleRealtime, stopConsoleRealtime } from "./lib/realtime.js";
-import {
-  fetchNotifications,
-  notificationTitle,
-  notificationGovernanceTab,
-  notificationSubjectText,
-  requestGovernanceTab,
-  type GovernanceNotification
-} from "./lib/mrmf-notifications-api.js";
 
-/** Unacknowledged governance notifications the bell lists. */
-const BELL_INBOX_LIMIT = 20;
 /** The bell re-reads this often only while the realtime socket is down. */
 const BELL_FALLBACK_POLL_MS = 60_000;
 import type { ControlCenterSnapshot } from "@federis/contracts";
@@ -368,8 +358,6 @@ interface NotificationItem {
   time: string;
   type: "critical" | "info" | "success" | "warning";
   targetTab?: string | undefined;
-  /** An MRMF Governance tab to open on arrival (governance notifications). */
-  governanceTab?: ReturnType<typeof notificationGovernanceTab> | undefined;
 }
 
 const contextLabels: Record<string, string> = {
@@ -650,15 +638,11 @@ export const App = () => {
     });
   }, []);
   const [modelNotifications, setModelNotifications] = useState<ModelBuildNotification[]>([]);
-  const [governanceInbox, setGovernanceInbox] = useState<GovernanceNotification[]>([]);
-  // Exact count of what is addressed to this person and open, not the length of the page the bell lists.
-  const [governanceUnacknowledged, setGovernanceUnacknowledged] = useState(0);
   const signedIn = authSession.status === "authenticated" || !isLiveMode();
 
-  // The bell: Model Factory requests needing this person, and governance
-  // notifications addressed to them that they have not acknowledged.
-  // Re-read when the realtime socket says either changed (polling only
-  // while it is down); a failure leaves the bell as it was.
+  // The bell: Model Factory requests needing this person. Re-read when the
+  // realtime socket says they changed (polling only while it is down); a
+  // failure leaves the bell as it was.
   const loadModelNotifications = useCallback(() => {
     void fetchModelBuildNotifications()
       .then((res) => {
@@ -666,32 +650,11 @@ export const App = () => {
       })
       .catch(() => undefined);
   }, []);
-  const loadGovernanceInbox = useCallback(() => {
-    void fetchNotifications({ scope: "mine", unacknowledged: true, limit: BELL_INBOX_LIMIT, offset: 0 })
-      .then((page) => {
-        setGovernanceInbox(page.items);
-        setGovernanceUnacknowledged(page.unacknowledged);
-      })
-      .catch(() => undefined);
-  }, []);
   useEffect(() => {
     if (!signedIn) return;
     loadModelNotifications();
   }, [signedIn, activeRole, loadModelNotifications]);
-  useEffect(() => {
-    // The API addresses notifications by user and role, so anyone signed in may ask; those with none get an empty list.
-    if (!signedIn) {
-      setGovernanceInbox([]);
-      setGovernanceUnacknowledged(0);
-      return;
-    }
-    loadGovernanceInbox();
-  }, [signedIn, activeRole, loadGovernanceInbox]);
   useRealtime(consoleRealtime(), ["model-builds"], loadModelNotifications, { enabled: signedIn, fallbackPollMs: BELL_FALLBACK_POLL_MS });
-  useRealtime(consoleRealtime(), ["governance-notifications"], loadGovernanceInbox, {
-    enabled: signedIn,
-    fallbackPollMs: BELL_FALLBACK_POLL_MS
-  });
 
   const canAccessTab = useCallback((tabId: string): boolean => {
     const normalized = normalizeTabId(tabId);
@@ -790,15 +753,6 @@ export const App = () => {
     ? "Federis"
     : contextLabels[activeDemoDataset] ?? contextLabels.army!;
   const activeNotifications: NotificationItem[] = [
-    ...governanceInbox.map((item, idx) => ({
-      id: 3000 + idx,
-      title: notificationTitle(item),
-      desc: notificationSubjectText(item) ?? "Addressed to you — open MRMF Governance → Notifications to act and acknowledge.",
-      time: item.deliveredAt ?? item.createdAt,
-      type: "warning" as NotificationItem["type"],
-      targetTab: "mrmf-governance",
-      governanceTab: notificationGovernanceTab(item) ?? "Notifications"
-    })),
     ...modelNotifications.map((mn, idx) => ({
       id: 2000 + idx,
       title: mn.title,
@@ -817,8 +771,7 @@ export const App = () => {
         }))
       : contextNotifications[activeDemoDataset] ?? contextNotifications.army!)
   ];
-  // Governance notifications are counted exactly by the API; the other alerts are the lists shown.
-  const bellCount = governanceUnacknowledged + activeNotifications.length - governanceInbox.length;
+  const bellCount = activeNotifications.length;
   const isBankingContext = activeDemoDataset === "banking" || activeTenant === "BankHQ";
   const segmentNavCopy = connectionMode === "live" ? {
     dashboard: "Platform Operations Dashboard",
@@ -1774,13 +1727,10 @@ export const App = () => {
                   <NotificationsPopover
                     items={activeNotifications}
                     count={bellCount}
-                    onViewAll={canAccessTab("mrmf-governance") ? () => { requestGovernanceTab("Notifications"); setActiveTab("mrmf-governance"); setNotificationsOpen(false); } : undefined}
                     onSelect={(picked) => {
                       const alert = activeNotifications.find((candidate) => candidate.id === picked.id);
                       if (!alert) return;
                       if (alert.targetTab && canAccessTab(alert.targetTab)) {
-                        // The governance item's own screen: read when MRMF Governance mounts or, if showing, at once.
-                        if (alert.governanceTab) requestGovernanceTab(alert.governanceTab);
                         setActiveTab(alert.targetTab);
                         setNotificationsOpen(false);
                         return;
