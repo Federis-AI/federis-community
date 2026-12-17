@@ -32,6 +32,10 @@ const DEPENDABOT_SIGNER = "support@github.com";
 export const isSignedOff = (author, trailers, dependabot) =>
   signedOffBy(author, trailers) || (dependabot && author === DEPENDABOT_AUTHOR && signedOffBy(DEPENDABOT_SIGNER, trailers));
 
+// Reads the whole message: by default git stops at a "---" line, which
+// Dependabot's messages contain above their sign-off.
+const trailersOf = (message) => execFileSync("git", ["interpret-trailers", "--parse", "--no-divider"], { input: message, encoding: "utf8" });
+
 const isAncestor = (commit, base) => {
   const result = spawnSync("git", ["merge-base", "--is-ancestor", commit, base]);
   if (result.status !== 0 && result.status !== 1) throw new Error(`git merge-base failed for ${commit}`);
@@ -58,7 +62,8 @@ const selfTest = () => {
     [signedOffBy("a@example.com", ""), false],
     [isSignedOff(DEPENDABOT_AUTHOR, `Signed-off-by: dependabot[bot] <${DEPENDABOT_SIGNER}>`, true), true],
     [isSignedOff(DEPENDABOT_AUTHOR, `Signed-off-by: dependabot[bot] <${DEPENDABOT_SIGNER}>`, false), false],
-    [isSignedOff("a@example.com", `Signed-off-by: dependabot[bot] <${DEPENDABOT_SIGNER}>`, true), false]
+    [isSignedOff("a@example.com", `Signed-off-by: dependabot[bot] <${DEPENDABOT_SIGNER}>`, true), false],
+    [signedOffBy("a@example.com", trailersOf("chore: bump x\n\nBumps x.\n\n---\nupdated-dependencies:\n- dependency-name: x\n...\n\nSigned-off-by: A <a@example.com>\n")), true]
   ];
   cases.forEach(([actual, expected], index) => {
     if (actual !== expected) throw new Error(`self-test case ${index + 1}: expected ${expected}`);
@@ -77,7 +82,7 @@ const verify = (base, head, dependabot) => {
   let syncs = 0;
   for (const commit of commits) {
     const author = git("show", "-s", "--format=%ae", commit).trim();
-    const trailers = execFileSync("git", ["interpret-trailers", "--parse"], { input: git("show", "-s", "--format=%B", commit), encoding: "utf8" });
+    const trailers = trailersOf(git("show", "-s", "--format=%B", commit));
     if (isSignedOff(author, trailers, dependabot)) signed += 1;
     else if (isCleanBaseSync(commit, base)) syncs += 1;
     else unsigned.push(`${commit.slice(0, 12)} ${git("show", "-s", "--format=%s", commit).trim()} (author ${author})`);
