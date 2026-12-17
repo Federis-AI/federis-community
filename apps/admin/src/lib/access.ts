@@ -190,3 +190,88 @@ export const resendInvitation = (invitationId: string) =>
 
 export const revokeInvitation = (invitationId: string) =>
   sendJson<{ success: boolean; data: Invitation }>("DELETE", `${getApiBaseUrl()}/api/admin/users/invitations/${encodeURIComponent(invitationId)}`);
+
+// ---------------------------------------------------------------------------
+// API key entitlements and personal keys (issue 7)
+// ---------------------------------------------------------------------------
+
+/** A comma- or newline-separated list; empty means "not restricted" (null). */
+export const parseEntitlementList = (text: string): string[] | null => {
+  const items = [...new Set(text.split(/[\s,]+/u).map((item) => item.trim()).filter(Boolean))];
+  return items.length > 0 ? items : null;
+};
+
+/** How a key's entitlements read in a table cell. */
+export const entitlementSummary = (key: {
+  allowedModels?: string[] | null | undefined;
+  allowedWorkspaceIds?: string[] | null | undefined;
+  expiresAt?: string | undefined;
+}): string => {
+  const parts = [
+    key.allowedModels?.length ? `Models: ${key.allowedModels.join(", ")}` : "Any model",
+    key.allowedWorkspaceIds?.length ? `Workspaces: ${key.allowedWorkspaceIds.join(", ")}` : "Any workspace"
+  ];
+  if (key.expiresAt) parts.push(`Expires ${key.expiresAt.slice(0, 10)}`);
+  return parts.join(" · ");
+};
+
+export const PERSONAL_KEY_SCOPES = [
+  ["query:run", "Ask questions and chat"],
+  ["model:invoke", "List and call models"],
+  ["embedding:create", "Create embeddings"]
+] as const;
+
+export type MyApiKey = {
+  id: string;
+  label: string;
+  keyPrefix: string;
+  status: "ACTIVE" | "ROTATION_DUE" | "REVOKED";
+  scopes: string[];
+  monthlyLimit: number;
+  monthlyUsage: number;
+  allowedModels: string[] | null;
+  allowedWorkspaceIds: string[] | null;
+  createdAt: string;
+  lastUsedAt?: string;
+  expiresAt?: string;
+};
+
+export type MyApiKeyInput = {
+  label: string;
+  scopes: string[];
+  monthly_limit?: number;
+  allowed_models?: string[] | null;
+  allowed_workspace_ids?: string[] | null;
+  expires_at?: string;
+};
+
+export type ApiKeyAlert = {
+  alertId: string;
+  keyId: string;
+  alertType: "EXPIRING" | "UNUSED";
+  detail: Record<string, unknown>;
+  createdAt: string;
+};
+
+export const API_KEY_ALERT_TEXT: Record<ApiKeyAlert["alertType"], string> = {
+  EXPIRING: "Expires soon",
+  UNUSED: "Not used recently"
+};
+
+export const fetchMyApiKeys = () =>
+  getJson<{ success: boolean; data: MyApiKey[] }>(`${getApiBaseUrl()}/api/my-api-keys`);
+
+export const createMyApiKey = (input: MyApiKeyInput) =>
+  postJson<{ success: boolean; data: MyApiKey; credential: { keyId: string; rawKey: string } }>(
+    `${getApiBaseUrl()}/api/my-api-keys`,
+    input
+  );
+
+export const revokeMyApiKey = (keyId: string) =>
+  sendJson<{ success: boolean; data: MyApiKey }>("DELETE", `${getApiBaseUrl()}/api/my-api-keys/${encodeURIComponent(keyId)}`);
+
+export const fetchMyApiKeyAlerts = () =>
+  getJson<{ success: boolean; data: ApiKeyAlert[] }>(`${getApiBaseUrl()}/api/my-api-keys/alerts`);
+
+export const fetchApiKeyAlerts = () =>
+  getJson<{ alerts: ApiKeyAlert[] }>(`${getApiBaseUrl()}/api/admin/api-keys/alerts`);

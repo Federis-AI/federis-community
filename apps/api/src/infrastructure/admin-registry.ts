@@ -11,6 +11,17 @@ import type { Pool, PoolClient } from "pg";
 
 import { createPostgresPool, DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS } from "./postgres-pool.js";
 import {
+  clearKeyCredential,
+  enterPlatformKeyContext,
+  findKeyByRawCredential,
+  listPlatformKeys,
+  recordKeyUse,
+  saveKeyCredential,
+  syncPlatformKeys,
+  withKeyTransaction,
+  type StoredApiKey
+} from "./api-key-store.js";
+import {
   recordCapabilityEvidence,
   buildProviderCapabilityProfile,
   type CapabilityProfile,
@@ -66,6 +77,7 @@ import {
   type OperationsCatalog,
   PlatformApiKeyCreateRequestSchema,
   PlatformApiKeyMutationSchema,
+  type PlatformApiKey,
   PlatformApplicationCreateRequestSchema,
   type PlatformIntegrationComponent,
   PlatformRoleCreateRequestSchema,
@@ -343,6 +355,17 @@ export type ApiKeyPrincipal = {
   // see resolveUserId in openai-compatible.ts. undefined for a key that
   // predates this field or was never bound to one.
   actingUserId?: string;
+  // Entitlements (federis_platform_api_keys, migration 0151). undefined/null
+  // = not restricted. Checked on every request by
+  // middleware/api-key-manager.ts evaluateApiKeyEntitlements.
+  allowedModels?: string[] | null;
+  allowedWorkspaceIds?: string[] | null;
+  // A personal key's owner: it acts only as this user.
+  ownerUserId?: string;
+  rateLimitRpm?: number | null;
+  rateLimitTokensPerMin?: number | null;
+  maxConcurrentRequests?: number | null;
+  workflowLabel?: string | null;
 };
 
 type ApiKeyCredentialRecord = {
@@ -450,6 +473,58 @@ const verifyRawCredential = (
   return (
     candidate.length === expected.length && timingSafeEqual(candidate, expected)
   );
+};
+
+// A stored key's metadata without the store-only fields the registry's
+// OperationsCatalog does not carry.
+const withoutStoreFields = (key: StoredApiKey): PlatformApiKey => {
+  const { kind: _kind, ...rest } = key;
+  void _kind;
+  return rest;
+};
+
+/**
+ * The principal a stored key authenticates as, or the reason it may not be
+ * used now. Status, expiry, scope and the monthly quota are checked here;
+ * models and workspaces per request (evaluateApiKeyEntitlements).
+ */
+export const principalForStoredKey = (
+  key: StoredApiKey,
+  requiredScope: string,
+  now: Date
+): ApiKeyPrincipal => {
+  if (key.status === "REVOKED") {
+    throw new Error("Federis AI API key is not active.");
+  }
+  if (key.expiresAt && Date.parse(key.expiresAt) <= now.getTime()) {
+    throw new Error("Federis AI API key has expired.");
+  }
+  if (!key.scopes.includes(requiredScope)) {
+    throw new Error("Federis AI API key does not grant the required scope.");
+  }
+  if (key.monthlyUsage >= key.monthlyLimit) {
+    throw new Error("Federis AI API key quota exceeded.");
+  }
+  const personal = key.kind === "PERSONAL";
+  return {
+    keyId: key.id,
+    keyPrefix: key.keyPrefix,
+    kind: "platform",
+    actorId: personal ? (key.ownerUserId ?? key.owner) : key.applicationId,
+    scopes: key.scopes,
+    ...(key.tenantId ? { tenantId: key.tenantId } : {}),
+    ...(personal && key.ownerUserId
+      ? { actingUserId: key.ownerUserId, ownerUserId: key.ownerUserId }
+      : key.actingUserId
+        ? { actingUserId: key.actingUserId }
+        : {}),
+    allowedModels: key.allowedModels ?? null,
+    allowedWorkspaceIds: key.allowedWorkspaceIds ?? null,
+    rateLimitRpm: key.rateLimitRpm ?? null,
+    rateLimitTokensPerMin: key.rateLimitTokensPerMin ?? null,
+    maxConcurrentRequests: key.maxConcurrentRequests ?? null,
+    workflowLabel: key.workflowLabel ?? null
+  };
 };
 
 const splitScopes = (scope: string): string[] =>
@@ -2248,17 +2323,15 @@ export class FileBackedAdminRegistry implements AdminRegistry {
         (candidate) => candidate.id === matchingRecord.keyId
       );
 
-      if (!key || key.status === "REVOKED") {
+      if (!key) {
         throw new Error("Federis AI API key is not active.");
       }
-
-      if (!key.scopes.includes(requiredScope)) {
-        throw new Error("Federis AI API key does not grant the required scope.");
-      }
-
-      if (key.monthlyUsage >= key.monthlyLimit) {
-        throw new Error("Federis AI API key quota exceeded.");
-      }
+      // Same status, expiry, scope and quota checks as the Postgres store.
+      const principal = principalForStoredKey(
+        { ...key, kind: "PLATFORM", keyPrefix: matchingRecord.keyPrefix },
+        requiredScope,
+        new Date()
+      );
 
       const now = new Date().toISOString();
       this.writeOperations({
@@ -2275,15 +2348,7 @@ export class FileBackedAdminRegistry implements AdminRegistry {
         )
       });
 
-      return {
-        keyId: key.id,
-        keyPrefix: matchingRecord.keyPrefix,
-        kind: "platform",
-        actorId: key.applicationId,
-        scopes: key.scopes,
-        ...(key.tenantId ? { tenantId: key.tenantId } : {}),
-        ...(key.actingUserId ? { actingUserId: key.actingUserId } : {})
-      };
+      return principal;
     }
 
     const key = operations.developerKeys.find(
@@ -2720,6 +2785,9 @@ export class FileBackedAdminRegistry implements AdminRegistry {
       isServiceAccount: parsed.isServiceAccount ?? false,
       workflowLabel: parsed.workflowLabel ?? null,
       ...(parsed.actingUserId ? { actingUserId: parsed.actingUserId } : {}),
+      allowedModels: parsed.allowedModels ?? null,
+      allowedWorkspaceIds: parsed.allowedWorkspaceIds ?? null,
+      ...(parsed.expiresAt ? { expiresAt: new Date(parsed.expiresAt).toISOString() } : {}),
       createdAt: now,
       updatedAt: now
     };
@@ -2774,6 +2842,16 @@ export class FileBackedAdminRegistry implements AdminRegistry {
           status: "ACTIVE" as const,
           updatedAt: now,
           lastRotatedAt: now
+        };
+      }
+
+      if (parsed.action === "update_entitlements") {
+        return {
+          ...key,
+          ...(parsed.allowedModels !== undefined && { allowedModels: parsed.allowedModels }),
+          ...(parsed.allowedWorkspaceIds !== undefined && { allowedWorkspaceIds: parsed.allowedWorkspaceIds }),
+          ...(parsed.expiresAt !== undefined && { expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt).toISOString() : undefined }),
+          updatedAt: now
         };
       }
 
@@ -6382,6 +6460,16 @@ export class PostgresAdminRegistry implements AdminRegistry {
     requiredScope: string
   ): Promise<ApiKeyPrincipal> {
     return this.withTransaction(async (client) => {
+      // Platform and personal keys: federis_platform_api_keys (0151).
+      await enterPlatformKeyContext(client);
+      const stored = await findKeyByRawCredential(client, rawKey);
+      if (stored) {
+        const principal = principalForStoredKey(stored, requiredScope, new Date());
+        await recordKeyUse(client, stored.id);
+        return principal;
+      }
+
+      // Developer keys: still the registry document.
       const credentialStore = await this.readCredentialStore(client);
       const operations = await this.readOperations(client);
       const matchingRecord = credentialStore.credentials.find(
@@ -6882,6 +6970,9 @@ export class PostgresAdminRegistry implements AdminRegistry {
         isServiceAccount: key.isServiceAccount ?? false,
         workflowLabel: key.workflowLabel ?? null,
         ...(key.actingUserId ? { actingUserId: key.actingUserId } : {}),
+        allowedModels: key.allowedModels ?? null,
+        allowedWorkspaceIds: key.allowedWorkspaceIds ?? null,
+        ...(key.expiresAt ? { expiresAt: new Date(key.expiresAt).toISOString() } : {}),
         createdAt: now,
         updatedAt: now
       };
@@ -6946,6 +7037,16 @@ export class PostgresAdminRegistry implements AdminRegistry {
 
         if (mutation.action === "set_acting_user" && mutation.actingUserId) {
           return { ...key, actingUserId: mutation.actingUserId, updatedAt: now };
+        }
+
+        if (mutation.action === "update_entitlements") {
+          return {
+            ...key,
+            ...(mutation.allowedModels !== undefined && { allowedModels: mutation.allowedModels }),
+            ...(mutation.allowedWorkspaceIds !== undefined && { allowedWorkspaceIds: mutation.allowedWorkspaceIds }),
+            ...(mutation.expiresAt !== undefined && { expiresAt: mutation.expiresAt ? new Date(mutation.expiresAt).toISOString() : undefined }),
+            updatedAt: now
+          };
         }
 
         if (mutation.action === "update_quota") {
@@ -7787,7 +7888,15 @@ export class PostgresAdminRegistry implements AdminRegistry {
       Boolean(client)
     );
     const normalized = normalizeLlmProviderProfiles(operations, this.defaultOperations());
-    return decodeOperationsApiKeys(normalized, this.defaults.modelApiKeyEncryptionKey);
+    const decoded = decodeOperationsApiKeys(normalized, this.defaults.modelApiKeyEncryptionKey);
+    // Platform keys live in federis_platform_api_keys (0151), not the document.
+    const apiKeys = client
+      ? await (async () => {
+          await enterPlatformKeyContext(client);
+          return listPlatformKeys(client);
+        })()
+      : await withKeyTransaction(this.pool, { platform: true }, listPlatformKeys);
+    return { ...decoded, apiKeys: apiKeys.map(withoutStoreFields) };
   }
 
   private async writeOperations(
@@ -7825,11 +7934,14 @@ export class PostgresAdminRegistry implements AdminRegistry {
         providersChanged = true;
       }
     }
+    // Platform keys are written to their own table; the document keeps none.
+    await enterPlatformKeyContext(client);
+    await syncPlatformKeys(client, parsed.apiKeys);
     // Write the encrypted-at-rest form; return the plaintext form — see
     // FileBackedAdminRegistry.writeOperations's matching comment.
     await this.writeRecord(
       "operations",
-      encodeOperationsApiKeys(parsed, this.defaults.modelApiKeyEncryptionKey),
+      encodeOperationsApiKeys({ ...parsed, apiKeys: [] }, this.defaults.modelApiKeyEncryptionKey),
       client
     );
     if (providersChanged) {
@@ -7862,6 +7974,11 @@ export class PostgresAdminRegistry implements AdminRegistry {
     record: ApiKeyCredentialRecord,
     client: PoolClient
   ): Promise<void> {
+    if (record.kind === "platform") {
+      await enterPlatformKeyContext(client);
+      await saveKeyCredential(client, record);
+      return;
+    }
     const credentialStore = await this.readCredentialStore(client);
     await this.writeCredentialStore(
       {
@@ -7880,6 +7997,8 @@ export class PostgresAdminRegistry implements AdminRegistry {
     keyId: string,
     client: PoolClient
   ): Promise<void> {
+    await enterPlatformKeyContext(client);
+    await clearKeyCredential(client, keyId);
     const credentialStore = await this.readCredentialStore(client);
     await this.writeCredentialStore(
       {

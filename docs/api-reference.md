@@ -101,6 +101,24 @@ Authenticated routes requiring PostgreSQL persistence (`FEDERIS_CONTROL_PLANE_ST
 - `DELETE /api/auth/api-keys/:key_id` — Revoke an active key with audit reason.
 - `GET /api/auth/api-keys/stats` — Retrieve tenant-scoped key usage metrics.
 
+### Key entitlements, personal keys and alerts
+
+Platform keys (`/api/admin/api-keys`) and personal keys are stored in `federis_platform_api_keys`, which holds only a salted hash of each key. A key can be limited to some models (`allowedModels`), some workspaces (`allowedWorkspaceIds`) and an expiry date (`expiresAt`). An admin sets these on create, or with `PATCH /api/admin/api-keys/:keyId` and `action: "update_entitlements"`. Every request made with a key is checked against them:
+
+- A model outside `allowedModels` is refused with `403` (`API_KEY_MODEL_NOT_ENTITLED`), whether the caller names it or the router picks it.
+- A key with `allowedWorkspaceIds` must name one of those workspaces on each request, in `workspaceId` or the `x-federis-workspace-id` header. Otherwise the request gets `403` (`API_KEY_WORKSPACE_REQUIRED` or `API_KEY_WORKSPACE_NOT_ENTITLED`).
+- A used-up monthly quota returns `429`, and an expired or revoked key returns `401`.
+- If the check cannot complete, for example because the key store is unreachable, the request gets `503` and does not go through.
+
+Personal keys (signed-in session only; an API key cannot manage keys):
+
+- `GET /api/my-api-keys` — The caller's own keys. Nobody else's keys are listed.
+- `POST /api/my-api-keys` — Issue a key (`label`, `scopes` from `query:run`, `model:invoke` and `embedding:create`, `monthly_limit`, optional `allowed_models`, `allowed_workspace_ids` and `expires_at`, at most 365 days ahead, which is also the default). It acts only as its owner, and can be limited only to workspaces the owner belongs to. The raw key is returned once.
+- `DELETE /api/my-api-keys/:keyId` — Revoke one of the caller's keys. Someone else's key returns `404`.
+- `GET /api/my-api-keys/alerts` — Expiry and disuse alerts on the caller's keys.
+
+A scheduled scan runs every `FEDERIS_API_KEY_SCAN_INTERVAL_MS` (default one hour; `0` turns it off). It records an alert when a key expires within `FEDERIS_API_KEY_EXPIRY_WARNING_DAYS` (default 14), or has not been used for `FEDERIS_API_KEY_UNUSED_DAYS` (default 90). Each condition alerts only once. Admins see their tenant's alerts at `GET /api/admin/api-keys/alerts` and can run the scan now with `POST /api/admin/api-keys/alerts/scan`.
+
 ### Authentication & Error Envelopes
 
 Supported credential headers on `/v1/*`:

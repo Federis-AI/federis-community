@@ -77,6 +77,7 @@ import {
   type Classification,
   type ApprovedModelRuntimeTarget
 } from "@federis/contracts";
+import { listApiKeyAlerts, withKeyTransaction } from "../infrastructure/api-key-store.js";
 import { strictestLicensePolicy } from "@federis/contracts";
 import type { DocumentSourceRegistration } from "@federis/contracts";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
@@ -6123,6 +6124,48 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         ...response,
         operations: filterOperationsForCaller(response.operations, tenantId)
       });
+    }
+  );
+
+  // Findings of the scheduled API key scan (expiry, disuse) for the caller's
+  // tenant (all tenants for a platform-wide caller). Personal keys' alerts
+  // are shown to their owners at /api/my-api-keys/alerts, not here.
+  app.get(
+    "/api/admin/api-keys/alerts",
+    {
+      preHandler: requireRoles(platformAdminRoles, "operations")
+    },
+    async (request, reply) => {
+      if (!app.pg) {
+        return reply.send({ productName: "Federis AI", alerts: [] });
+      }
+      const tenantId = await callerTenantId(request);
+      const operations = await app.platform.adminRegistry.getOperations();
+      const keyIds = operations.apiKeys
+        .filter((key) => isVisibleToCallerTenant(key.tenantId, tenantId))
+        .map((key) => key.id);
+      const alerts =
+        keyIds.length === 0
+          ? []
+          : await withKeyTransaction(app.pg.pool, { platform: true }, (client) =>
+              listApiKeyAlerts(client, { keyIds, limit: 200 })
+            );
+      return reply.send({ productName: "Federis AI", alerts });
+    }
+  );
+
+  // Run the scan now (the schedule runs it every FEDERIS_API_KEY_SCAN_INTERVAL_MS).
+  app.post(
+    "/api/admin/api-keys/alerts/scan",
+    {
+      preHandler: requireRoles(platformAdminRoles, "operations")
+    },
+    async (_request, reply) => {
+      if (!app.apiKeyScan) {
+        return reply.status(503).send({ productName: "Federis AI", message: "API key scan needs PostgreSQL." });
+      }
+      const created = await app.apiKeyScan.runOnce();
+      return reply.send({ productName: "Federis AI", created: created.length });
     }
   );
 
