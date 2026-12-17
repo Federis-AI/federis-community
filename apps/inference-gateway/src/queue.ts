@@ -150,7 +150,7 @@ export class RedisInferenceQueueBackend implements InferenceQueueBackend {
 
   async reserveJob(blockSeconds: number): Promise<InferenceJob | null> {
     await this.connectIfNeeded();
-    const response = await this.client.brPop(this.queueName, blockSeconds);
+    const response = await this.client.blPop(this.queueName, blockSeconds);
     if (!response?.element) {
       return null;
     }
