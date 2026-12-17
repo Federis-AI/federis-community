@@ -166,11 +166,17 @@ export class PostgresModelBuildNotificationBus implements ModelBuildNotification
 
   private async connect(): Promise<void> {
     if (this.closed) return;
+    let client: PoolClient | undefined;
     try {
-      const client = await this.pool.connect();
-      await client.query(`LISTEN ${CHANNEL}`);
-      this.listenClient = client;
-      client.on("notification", (msg) => {
+      client = await this.pool.connect();
+      const listener = client;
+      await listener.query(`LISTEN ${CHANNEL}`);
+      if (this.closed) {
+        listener.release(true);
+        return;
+      }
+      this.listenClient = listener;
+      listener.on("notification", (msg) => {
         const signal = msg.channel === CHANNEL && msg.payload ? decodePgSignal(msg.payload) : undefined;
         if (signal) this.emitter.emit(signal.tenantId, signal.topic, signal.userId);
       });
@@ -179,12 +185,16 @@ export class PostgresModelBuildNotificationBus implements ModelBuildNotification
       // forever unless reconnected — exactly the kind of failure that's
       // easy to miss until someone notices the notification stream just
       // quietly stopped updating.
-      client.on("error", (error) => {
+      listener.once("error", (error) => {
+        if (this.listenClient !== listener) return; // close() already let it go
         this.log.warn({ error }, "Model-build notification LISTEN connection dropped — reconnecting.");
         this.listenClient = null;
+        // Give its place in the pool back; kept, every drop would use up one.
+        listener.release(true);
         setTimeout(() => void this.connect(), 2000);
       });
     } catch (error) {
+      client?.release(true);
       this.log.warn({ error }, "Failed to establish model-build notification LISTEN connection — retrying.");
       setTimeout(() => void this.connect(), 2000);
     }
@@ -209,13 +219,10 @@ export class PostgresModelBuildNotificationBus implements ModelBuildNotification
     this.closed = true;
     this.emitter.removeAllListeners();
     if (this.listenClient) {
-      try {
-        await this.listenClient.query(`UNLISTEN ${CHANNEL}`);
-      } catch {
-        // Best-effort — the process is shutting down either way.
-      }
-      this.listenClient.release();
+      const listener = this.listenClient;
       this.listenClient = null;
+      // Closed, not returned: the session is still subscribed to the channel.
+      listener.release(true);
     }
   }
 }

@@ -453,6 +453,7 @@ describe("Federis AI production configuration validation", () => {
     );
     expect(config.FEDERIS_POSTGRES_SSL_MODE).toBe("require");
     expect(config.FEDERIS_POSTGRES_POOL_SIZE).toBe(12);
+    expect(config.FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS).toBe(10_000);
   });
 
   it("requires a private inference gateway endpoint in sovereign profiles", () => {

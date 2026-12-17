@@ -46,6 +46,7 @@ import {
 import { findDirectoryUser } from "./directory-user.js";
 import { checkModelReady } from "./model-readiness.js";
 import { installationTenant } from "../infrastructure/organization-tenant.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 import { LOCAL_DEMO_BANK_TENANT_ID, organizationTenantOr } from "../domain/defaults.js";
 
 const OpenAiMessageContentPartSchema = z
@@ -850,6 +851,9 @@ export const openAiCompatibleRoutes: FastifyPluginAsync = async (app) => {
         : sendOpenAiError(reply, status, "The request was rejected.", "invalid_request_error", "request_rejected");
     }
     request.log.error({ err: error }, "OpenAI-compatible route failed");
+    if (isPostgresPoolTimeout(error)) {
+      return sendOpenAiError(reply, 503, "The service is temporarily unavailable. Retry shortly.", "server_error", "service_unavailable");
+    }
     return sendOpenAiError(reply, 500, "The request could not be completed.", "server_error", "internal_error");
   });
 

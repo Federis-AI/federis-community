@@ -10,6 +10,7 @@ import { z } from "zod/v3";
 import { queryModelGpuMetrics } from "../infrastructure/dcgm-metrics.js";
 import { requireRoles } from "./access-control.js";
 import { installationTenant } from "../infrastructure/organization-tenant.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 
 // A key's in-flight requests, whichever tenant they were counted under
 // (quota-engine.ts keys them `apikey-concurrent:<tenant>:<key>`; key ids are unique).
@@ -616,6 +617,7 @@ export const quotaAdminRoutes: FastifyPluginAsync = async (app) => {
         operations: result
       };
     } catch (err) {
+      if (isPostgresPoolTimeout(err)) throw err;
       const message = err instanceof Error ? err.message : "Failed to update API key quota.";
       return reply.status(500).send({ error: message });
     }

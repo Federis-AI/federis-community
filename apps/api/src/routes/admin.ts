@@ -182,6 +182,7 @@ import { installationTenant, requirePrincipalTenant, tenancyFromConfig } from ".
 import { CatalogChangeRefused, ModelNotFoundError } from "../infrastructure/catalog-errors.js";
 import { opaDataSyncSignal, opaDataUrl } from "../infrastructure/opa-data.js";
 import { changedMrmfFields, mutateCatalogModel, patchModelMrmf } from "../infrastructure/admin-registry.js";
+import { isPostgresPoolTimeout } from "../infrastructure/postgres-pool.js";
 import { paginate, parseLimit, parsePage } from "../domain/pagination.js";
 
 const SIGNATURE_REASON = "RBI MRMF 2026 model lifecycle compliance proof";
@@ -2953,6 +2954,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           ...toOperationsResponsePayload(result)
         });
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         const message =
           error instanceof Error
             ? error.message
@@ -5385,6 +5387,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           "PLATFORM_ADMIN"
         );
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
     productName: "Federis AI",
@@ -5600,6 +5603,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         });
         result = (await mutatePlatformUserAccount(userId, payload, tenantId)).result;
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
             productName: "Federis AI",
@@ -5654,6 +5658,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         });
         result = (await mutatePlatformUserAccount(userId, payload, tenantId)).result;
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
             productName: "Federis AI",
@@ -5910,6 +5915,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           "PLATFORM_ADMIN"
         );
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
     productName: "Federis AI",
@@ -5946,6 +5952,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           "PLATFORM_ADMIN"
         );
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
     productName: "Federis AI",
@@ -5980,6 +5987,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           "PLATFORM_ADMIN"
         );
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         if (error instanceof Error) {
           return reply.status(400).send({
     productName: "Federis AI",

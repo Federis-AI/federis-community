@@ -6,6 +6,7 @@ import { RoleSchema } from "@federis/contracts";
 import { z } from "zod/v3";
 
 import { SUPPORTED_EVIDENCE_CONTENT_TYPES, parseAllowedEvidenceContentTypes } from "./institution-evidence-content.js";
+import { DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS } from "./postgres-pool.js";
 
 const booleanFromEnv = z
   .union([z.boolean(), z.string()])
@@ -1223,6 +1224,13 @@ const ConfigSchema = z
       .enum(["disable", "require", "verify-full"])
       .default("disable"),
     FEDERIS_POSTGRES_POOL_SIZE: z.coerce.number().int().positive().default(10),
+    // How long a request waits for a free connection before it fails with a
+    // 503 (see postgres-pool.ts).
+    FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_POSTGRES_CONNECT_TIMEOUT_MS),
     FEDERIS_LLM_OBSERVABILITY_MODE: z
       .enum(["disabled", "otlp"])
       .default("disabled"),

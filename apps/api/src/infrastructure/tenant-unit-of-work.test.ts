@@ -61,6 +61,23 @@ describe("tenant unit of work", () => {
     expect(client.release).toHaveBeenCalledOnce();
   });
 
+  it("closes the connection and keeps the first failure when the rollback fails", async () => {
+    const { client, pool } = buildPool();
+    const failure = new Error("write failed");
+    client.query.mockImplementation(async (sql: string) => {
+      if (sql === "ROLLBACK") throw new Error("rollback failed");
+      return { rows: [] };
+    });
+
+    await expect(
+      withTenantTransaction(pool as never, "tenant-bank-a", async () => {
+        throw failure;
+      })
+    ).rejects.toBe(failure);
+
+    expect(client.release).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("rejects an absent tenant outside local demo", () => {
     expect(() => requireTenantId(undefined, "private-cloud")).toThrow(
       TenantContextRequiredError

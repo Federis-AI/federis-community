@@ -3,7 +3,7 @@ import Fastify from "fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { routePathOf } from "./middleware/route-path.js";
 import { randomUUID } from "node:crypto";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { loadEmployeeDirectoryUsers } from "./infrastructure/employee-directory.js";
 import { K8sClient } from "./infrastructure/k8s-client.js";
 import { GpuScheduler, InMemoryGpuModeStore, PgGpuModeStore, type GpuSchedulerApi } from "./infrastructure/gpu-scheduling.js";
@@ -145,6 +145,7 @@ import {
 import { ScheduledRedTeamRunner } from "./infrastructure/scheduled-red-team.js";
 import { createNotificationProvider } from "./infrastructure/notifications/index.js";
 import { buildContentModerationProvider, type ContentModerationProvider } from "./infrastructure/content-moderation.js";
+import { createPostgresPool, isPostgresPoolTimeout } from "./infrastructure/postgres-pool.js";
 import { configureDefaultTenantId, systemTenantId } from "./domain/defaults.js";
 
 type CorsOriginCallback = (
@@ -521,9 +522,10 @@ const buildPostgresPool = (config: ApiConfig): Pool | undefined => {
     return undefined;
   }
 
-  return new Pool({
+  return createPostgresPool({
     connectionString: config.FEDERIS_POSTGRES_URL,
     max: config.FEDERIS_POSTGRES_POOL_SIZE,
+    connectionTimeoutMillis: config.FEDERIS_POSTGRES_CONNECT_TIMEOUT_MS,
     ssl:
       config.FEDERIS_POSTGRES_SSL_MODE === "disable"
         ? false
@@ -1008,6 +1010,7 @@ export const createApp = (options?: {
         request.authPrincipal = principal;
         request.user = buildRequestUser(principal);
       } catch (error) {
+        if (isPostgresPoolTimeout(error)) throw error;
         request.server.platform.metricsRegistry.incrementCounter(
           "auth_rejections_total"
         );
@@ -1242,9 +1245,10 @@ export const createApp = (options?: {
                 if (v !== undefined) reply.header(h, v);
               }
               reply.raw.once("finish", () => {
-                void app.platform.quotaEngine.releaseApiKey(
-                  tenantId,
-                  keyPrincipal.keyId
+                void Promise.resolve(
+                  app.platform.quotaEngine.releaseApiKey(tenantId, keyPrincipal.keyId)
+                ).catch((err: unknown) =>
+                  app.log.error({ err, keyId: keyPrincipal.keyId }, "Could not release the API key's concurrent request slot")
                 );
               });
             }
@@ -1252,6 +1256,7 @@ export const createApp = (options?: {
 
           return;
         } catch (error) {
+          if (isPostgresPoolTimeout(error)) throw error;
           app.platform.metricsRegistry.incrementCounter(
             "api_key_auth_rejections_total"
           );
@@ -1412,7 +1417,9 @@ export const createApp = (options?: {
             }
             // Release the concurrent slot when the response is sent
             reply.raw.once("finish", () => {
-              void app.platform.quotaEngine.release(tenantId, department);
+              void Promise.resolve(app.platform.quotaEngine.release(tenantId, department)).catch((err: unknown) =>
+                app.log.error({ err, tenantId, department }, "Could not release the department's concurrent request slot")
+              );
             });
           }
 
@@ -1447,7 +1454,9 @@ export const createApp = (options?: {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        // The suspension and quota checks above did not run: never skip them.
+        if (isPostgresPoolTimeout(error)) throw error;
         // Fall through; let normal auth checker reject if bypass is not allowed
       }
     }
@@ -1519,6 +1528,7 @@ export const createApp = (options?: {
         });
       }
     } catch (authErr) {
+      if (isPostgresPoolTimeout(authErr)) throw authErr;
       app.platform.metricsRegistry.incrementCounter("auth_rejections_total");
       app.log.warn(
         {
