@@ -29,7 +29,7 @@ import "./styles/header.css";
 import "./styles/login.css";
 import { OpaRegoDebuggerPage } from "./pages/OpaRegoDebuggerPage.js";
 import { PolicySimulationPage } from "./pages/PolicySimulationPage.js";
-import { restoreAuthSession, signOutFederisSession, beginFederisSignOut, finishFederisSignOut, SIGNED_OUT_PATH, loginWithCredentials, refreshSessionAuthorization, ensureFreshAccessToken, beginKeycloakLogin, completeKeycloakLogin, isKeycloakAuthConfigured, type AuthSession } from "./lib/auth.js";
+import { restoreAuthSession, signOutFederisSession, beginFederisSignOut, finishFederisSignOut, SIGNED_OUT_PATH, loginWithCredentials, refreshSessionAuthorization, ensureFreshAccessToken, beginKeycloakLogin, completeKeycloakLogin, hasLoginCallback, isKeycloakAuthConfigured, type AuthSession } from "./lib/auth.js";
 import { useIdleTimeout } from "./hooks/useIdleTimeout.js";
 import { 
   fetchControlCenter, 
@@ -524,8 +524,7 @@ export const App = () => {
   // Handle Keycloak OAuth callback — exchange code for token on page load
   useEffect(() => {
     if (!isKeycloakAuthConfigured()) return;
-    const url = new URL(globalThis.location.href);
-    if (!url.searchParams.has("code")) return;
+    if (!hasLoginCallback()) return;
     if (keycloakCallbackHandled.current) return;
     keycloakCallbackHandled.current = true;
     completeKeycloakLogin()

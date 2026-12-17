@@ -414,45 +414,84 @@ const exchangeToken = async (
   return buildSessionFromToken(tokenResponse);
 };
 
-export const completeKeycloakLogin = async (
+/** Whether the identity provider has just sent the browser back here, with a code or an error. */
+export const hasLoginCallback = (): boolean => {
+  const params = new URL(globalThis.location.href).searchParams;
+  return params.has("state") && (params.has("code") || params.has("error"));
+};
+
+// Our own words for the provider's error codes. Its error_description is
+// never shown: anyone can put text in a link to this page.
+const callbackErrorMessage = (code: string): string => {
+  switch (code) {
+    case "access_denied":
+      return "Sign-in was cancelled or not allowed. Try again, or contact your administrator.";
+    case "server_error":
+    case "temporarily_unavailable":
+      return "The identity provider is not available right now. Try again in a few minutes.";
+    default:
+      return "The identity provider could not sign you in. Try again.";
+  }
+};
+
+let loginInProgress: Promise<AuthSession | null> | null = null;
+
+/**
+ * Finishes a sign-in the identity provider sent back. Resolves to null when
+ * this page load is not one; rejects with a message to show the person. A
+ * code works once, so a second call while the first runs shares its result.
+ */
+export const completeKeycloakLogin = (
   fetcher: typeof fetch = fetch
 ): Promise<AuthSession | null> => {
-  if (!isKeycloakAuthConfigured()) {
-    return null;
-  }
+  loginInProgress ??= finishKeycloakLogin(fetcher).finally(() => {
+    loginInProgress = null;
+  });
+  return loginInProgress;
+};
+
+const finishKeycloakLogin = async (fetcher: typeof fetch): Promise<AuthSession | null> => {
+  if (!isKeycloakAuthConfigured() || !hasLoginCallback()) return null;
 
   const url = new URL(globalThis.location.href);
   const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-
-  if (!code || !state) return null;
-
+  const error = url.searchParams.get("error");
   const pending = readPendingLogin();
-  if (!pending || pending.state !== state) {
-    clearStoredSession();
-    clearPendingLogin();
-    throw new Error("Keycloak sign-in state validation failed.");
-  }
+  const stateMatches = pending !== null && pending.state === url.searchParams.get("state");
 
-  // Always clean the URL before exchanging — prevents reload from re-attempting
-  url.searchParams.delete("code");
-  url.searchParams.delete("state");
-  url.searchParams.delete("session_state");
-  url.searchParams.delete("iss");
+  // Used up either way: a reload must not repeat this callback or its error.
+  clearPendingLogin();
+  for (const name of ["code", "state", "session_state", "iss", "error", "error_description", "error_uri"]) {
+    url.searchParams.delete(name);
+  }
   globalThis.history.replaceState({}, "", url.toString());
 
-  const session = await exchangeToken(
-    new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: getAuthConfig().clientId!,
-      code,
-      redirect_uri: getRedirectUri(),
-      code_verifier: pending.verifier
-    }),
-    fetcher
-  );
+  if (!stateMatches) {
+    clearStoredSession();
+    throw new Error("This sign-in has expired or was started in another tab. Try again.");
+  }
+  if (error !== null || !code) {
+    clearStoredSession();
+    throw new Error(callbackErrorMessage(error ?? ""));
+  }
 
-  clearPendingLogin();
+  let session: AuthSession;
+  try {
+    session = await exchangeToken(
+      new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: getAuthConfig().clientId!,
+        code,
+        redirect_uri: getRedirectUri(),
+        code_verifier: pending.verifier
+      }),
+      fetcher
+    );
+  } catch (cause) {
+    throw new Error("Sign-in could not be completed. Try again.", { cause });
+  }
+  const subject = subjectOf(session);
+  tellOtherTabs({ type: "signed-in", ...(subject ? { subject } : {}) });
   return session;
 };
 
@@ -497,6 +536,7 @@ export const signOutFederisSession = (): void => {
   const session = restoreAuthSession();
   clearStoredSession();
   clearPendingLogin();
+  tellOtherTabs({ type: "signed-out" });
 
   if (!isKeycloakAuthConfigured()) {
     globalThis.location.reload();
@@ -534,6 +574,7 @@ export const SIGNED_OUT_PATH = "/signed-out";
 export const finishFederisSignOut = (): void => {
   clearStoredSession();
   clearPendingLogin();
+  tellOtherTabs({ type: "signed-out" });
 };
 
 export const loginWithCredentials = async (
@@ -575,6 +616,8 @@ export const loginWithCredentials = async (
   };
 
   persistSession(session);
+  const subject = subjectOf(session);
+  tellOtherTabs({ type: "signed-in", localSession: session, ...(subject ? { subject } : {}) });
   return session;
 };
 
@@ -625,4 +668,53 @@ export const refreshSessionAuthorization = async (
     ...(data.permissions ? { permissions: data.permissions } : {}),
     ...(data.allowedTabs ? { allowedTabs: data.allowedTabs } : {})
   });
+};
+
+// Sign-in state is kept per tab (sessionStorage); this channel tells the
+// app's other open tabs when it changes. Keycloak tokens are never sent: a
+// tab told of a sign-in gets its own from Keycloak's session.
+type TabMessage =
+  | { type: "signed-out" }
+  | { type: "signed-in"; subject?: string; localSession?: AuthSession };
+
+const AUTH_CHANNEL = "federis.admin.auth";
+let tabChannel: BroadcastChannel | null = null;
+
+const tellOtherTabs = (message: TabMessage): void => tabChannel?.postMessage(message);
+
+const subjectOf = (session: AuthSession): string | undefined => {
+  try {
+    return parseClaims(session.accessToken ?? "").sub ?? session.userId;
+  } catch {
+    return session.userId; // a local-demo token carries no claims
+  }
+};
+
+/**
+ * Keeps this tab's sign-in in step with the app's other tabs: a sign-out in
+ * one signs out all of them, and a sign-in signs in those waiting on the
+ * sign-in screen. Call once, before the app renders.
+ */
+export const syncAuthAcrossTabs = (): void => {
+  if (tabChannel || typeof BroadcastChannel === "undefined") return;
+  tabChannel = new BroadcastChannel(AUTH_CHANNEL);
+  tabChannel.onmessage = ({ data }: MessageEvent<TabMessage>) => {
+    if (data.type === "signed-out") {
+      clearStoredSession();
+      clearPendingLogin();
+      // A fresh page, so nothing the signed-out person loaded stays on it.
+      globalThis.location.reload();
+      return;
+    }
+    // This tab is finishing its own sign-in.
+    if (loginInProgress || hasLoginCallback()) return;
+    const current = restoreAuthSession();
+    if (current.status === "authenticated" && subjectOf(current) === data.subject) return;
+    if (isKeycloakAuthConfigured()) {
+      void beginKeycloakLogin().catch(() => undefined); // the sign-in screen stays
+    } else if (data.localSession) {
+      persistSession(data.localSession);
+      globalThis.location.reload();
+    }
+  };
 };
