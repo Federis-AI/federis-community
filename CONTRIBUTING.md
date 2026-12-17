@@ -73,7 +73,7 @@ pnpm docs:check     # when you change Markdown: relative links and Mermaid diagr
 
 1. Fork the repository, push a branch to your fork and open a pull request against `main`.
 2. Every CI check passes, on a branch that is up to date with `main`.
-3. A code owner ([`.github/CODEOWNERS`](.github/CODEOWNERS)) approves the latest push. A new push needs a new approval.
+3. The code owner ([`.github/CODEOWNERS`](.github/CODEOWNERS)) approves the latest push; for the code owner's own pull requests, another collaborator with write access does. A new push needs a new approval.
 4. Every review conversation is resolved.
 5. A maintainer merges by squash or rebase; `main` keeps a linear history.
 
