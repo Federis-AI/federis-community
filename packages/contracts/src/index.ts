@@ -2363,6 +2363,15 @@ export const PlatformApiKeySchema = z.object({
   // keys bound to a since-removed user break if that user is deleted, not
   // every public/service integration on the platform at once.
   actingUserId: z.string().min(1).optional(),
+  // Entitlements — null/undefined means not restricted. A key restricted to
+  // models can only invoke those models; one restricted to workspaces must
+  // name one of them on every request (middleware/api-key-manager.ts).
+  allowedModels: z.array(z.string().min(1)).nullable().optional(),
+  allowedWorkspaceIds: z.array(z.string().min(1)).nullable().optional(),
+  // PLATFORM = issued by an admin; PERSONAL = a user's own key, acting only
+  // as that user (ownerUserId). Personal keys are listed only to their owner.
+  kind: z.enum(["PLATFORM", "PERSONAL"]).optional(),
+  ownerUserId: z.string().min(1).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   lastUsedAt: z.string().optional(),
@@ -2370,6 +2379,13 @@ export const PlatformApiKeySchema = z.object({
   lastRotatedAt: z.string().optional()
 });
 export type PlatformApiKey = z.infer<typeof PlatformApiKeySchema>;
+
+export const ApiKeyEntitlementsSchema = z.object({
+  allowedModels: z.array(z.string().min(1)).max(200).nullable().optional(),
+  allowedWorkspaceIds: z.array(z.string().min(1)).max(200).nullable().optional(),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional()
+});
+export type ApiKeyEntitlements = z.infer<typeof ApiKeyEntitlementsSchema>;
 
 export const PlatformApiKeyCreateRequestSchema =
   OperationActionRequestSchema.extend({
@@ -2384,7 +2400,7 @@ export const PlatformApiKeyCreateRequestSchema =
     isServiceAccount: z.boolean().optional(),
     workflowLabel: z.string().nullable().optional(),
     actingUserId: z.string().min(1).optional()
-  });
+  }).merge(ApiKeyEntitlementsSchema);
 export type PlatformApiKeyCreateRequest = z.infer<
   typeof PlatformApiKeyCreateRequestSchema
 >;
@@ -2392,7 +2408,9 @@ export type PlatformApiKeyCreateRequest = z.infer<
 export const PlatformApiKeyMutationSchema = OperationActionRequestSchema.extend(
   {
     // set_acting_user rebinds the key to the user it acts as (actingUserId).
-    action: z.enum(["rotate", "increase_limit", "revoke", "update_quota", "set_acting_user"]),
+    // update_entitlements replaces allowedModels / allowedWorkspaceIds /
+    // expiresAt with the values given (null clears a restriction).
+    action: z.enum(["rotate", "increase_limit", "revoke", "update_quota", "set_acting_user", "update_entitlements"]),
     monthlyLimit: z.number().int().positive().optional(),
     rateLimitRpm: z.number().int().positive().nullable().optional(),
     rateLimitTokensPerMin: z.number().int().positive().nullable().optional(),
@@ -2401,7 +2419,7 @@ export const PlatformApiKeyMutationSchema = OperationActionRequestSchema.extend(
     workflowLabel: z.string().nullable().optional(),
     actingUserId: z.string().min(1).optional()
   }
-).refine((value) => value.action !== "set_acting_user" || Boolean(value.actingUserId), {
+).merge(ApiKeyEntitlementsSchema).refine((value) => value.action !== "set_acting_user" || Boolean(value.actingUserId), {
   message: "set_acting_user needs actingUserId.",
   path: ["actingUserId"]
 });

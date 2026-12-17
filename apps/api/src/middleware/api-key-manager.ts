@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 
+import { isAutoModel } from "@federis/contracts";
+
 const scrypt = promisify(scryptCallback);
 const HASH_VERSION = "scrypt:v1";
 const KEY_LENGTH = 32;
@@ -364,3 +366,140 @@ export async function runKeyRotationReminders(db: Pool): Promise<void> {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Entitlements of platform and personal keys (federis_platform_api_keys, 0151)
+// ---------------------------------------------------------------------------
+
+/** What a key may reach. null/undefined = not restricted. */
+export type ApiKeyEntitlementSubject = {
+  keyId: string;
+  allowedModels?: string[] | null | undefined;
+  allowedWorkspaceIds?: string[] | null | undefined;
+  /** Set for a personal key: it acts only as this user. */
+  ownerUserId?: string | undefined;
+};
+
+/** What one request asks for. */
+export type ApiKeyEntitlementRequest = {
+  /** The model named by the request; undefined when routing picks it. */
+  model?: string | undefined;
+  workspaceId?: string | undefined;
+  /** The user the request names itself as (body.userId on /api/query). */
+  userId?: string | undefined;
+  /** Whether the route invokes a model (query, chat, embeddings, …). */
+  invokesModel: boolean;
+  /** A personal key's owner as the directory knows them now. */
+  owner?: { exists: boolean; workspaceIds: string[] } | undefined;
+};
+
+export type ApiKeyEntitlementDecision =
+  | { allowed: true }
+  | { allowed: false; status: 403 | 503; code: string; reason: string };
+
+
+const deny = (code: string, reason: string, status: 403 | 503 = 403): ApiKeyEntitlementDecision => ({
+  allowed: false,
+  status,
+  code,
+  reason
+});
+
+/** Whether a key may invoke this (routed or named) model. */
+export const apiKeyModelEntitled = (
+  subject: Pick<ApiKeyEntitlementSubject, "allowedModels">,
+  modelId: string
+): boolean => !subject.allowedModels || subject.allowedModels.includes(modelId);
+
+/**
+ * Check one key-authenticated request against the key's entitlements. Pure,
+ * so a caller that cannot gather its inputs denies with 503 instead
+ * (failClosedEntitlementDecision) — a key is never let through unchecked.
+ */
+export const evaluateApiKeyEntitlements = (
+  subject: ApiKeyEntitlementSubject,
+  request: ApiKeyEntitlementRequest
+): ApiKeyEntitlementDecision => {
+  if (subject.ownerUserId) {
+    if (request.userId && request.userId !== subject.ownerUserId) {
+      return deny("API_KEY_USER_MISMATCH", "A personal API key can only act as its owner.");
+    }
+    if (!request.owner) {
+      return deny("API_KEY_ENTITLEMENT_UNAVAILABLE", "The personal API key's owner could not be checked.", 503);
+    }
+    if (!request.owner.exists) {
+      return deny("API_KEY_OWNER_INACTIVE", "The personal API key's owner is no longer an active user.");
+    }
+    if (request.workspaceId && !request.owner.workspaceIds.includes(request.workspaceId)) {
+      return deny(
+        "API_KEY_WORKSPACE_NOT_ENTITLED",
+        `The personal API key's owner is not a member of workspace ${request.workspaceId}.`
+      );
+    }
+  }
+
+  if (subject.allowedWorkspaceIds) {
+    if (!request.workspaceId) {
+      return deny(
+        "API_KEY_WORKSPACE_REQUIRED",
+        "This API key is restricted to specific workspaces: name one (workspaceId or x-federis-workspace-id)."
+      );
+    }
+    if (!subject.allowedWorkspaceIds.includes(request.workspaceId)) {
+      return deny("API_KEY_WORKSPACE_NOT_ENTITLED", `This API key is not entitled to workspace ${request.workspaceId}.`);
+    }
+  }
+
+  if (
+    request.invokesModel &&
+    subject.allowedModels &&
+    request.model &&
+    // The auto model asks the router to choose: checked after routing instead.
+    !isAutoModel(request.model) &&
+    !apiKeyModelEntitled(subject, request.model)
+  ) {
+    return deny("API_KEY_MODEL_NOT_ENTITLED", `This API key is not entitled to model ${request.model}.`);
+  }
+
+  return { allowed: true };
+};
+
+export const failClosedEntitlementDecision = (): ApiKeyEntitlementDecision =>
+  deny("API_KEY_ENTITLEMENT_UNAVAILABLE", "The API key's entitlements could not be checked; the request is denied.", 503);
+
+const firstString = (...values: unknown[]): string | undefined => {
+  for (const value of values) {
+    const candidate = Array.isArray(value) ? value[0] : value;
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+  }
+  return undefined;
+};
+
+/** The model, workspace and user a request names, from its body and headers. */
+export const entitlementRequestFrom = (input: {
+  body: unknown;
+  headers: Record<string, unknown>;
+  invokesModel: boolean;
+  path: string;
+}): Omit<ApiKeyEntitlementRequest, "owner"> => {
+  const body =
+    input.body && typeof input.body === "object" && !Array.isArray(input.body)
+      ? (input.body as Record<string, unknown>)
+      : {};
+  const metadata =
+    body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
+      ? (body.metadata as Record<string, unknown>)
+      : {};
+  return {
+    model: firstString(body.model, body.requestedModel),
+    workspaceId: firstString(
+      body.workspaceId,
+      body.workspace_id,
+      metadata.workspaceId,
+      metadata.workspace_id,
+      input.headers["x-federis-workspace-id"]
+    ),
+    userId: input.path === "/api/query" ? firstString(body.userId) : undefined,
+    invokesModel: input.invokesModel
+  };
+};

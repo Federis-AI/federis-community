@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DataDomainsTab } from "../components/access/DataDomainsTab.js";
 import { InvitationsTab } from "../components/access/InvitationsTab.js";
 import { KeysTab } from "../components/access/KeysTab.js";
+import { MyApiKeysTab } from "../components/access/MyApiKeysTab.js";
 import { RolesTab } from "../components/access/RolesTab.js";
 import { UsersTab } from "../components/access/UsersTab.js";
 import { WorkspacesTab } from "../components/access/WorkspacesTab.js";
@@ -17,12 +18,13 @@ import type { Department } from "../lib/access.js";
 // API access keys, workspaces and data domains. The users, workspaces and data domains are
 // listed by the server; the roles and keys come with the admin overview.
 
-type Tab = "users" | "invitations" | "roles" | "keys" | "workspaces" | "data-domains";
+type Tab = "users" | "invitations" | "roles" | "keys" | "my-keys" | "workspaces" | "data-domains";
 const TABS = [
   { id: "users", label: "Governed Users" },
   { id: "invitations", label: "Invitations" },
   { id: "roles", label: "Managed Roles" },
   { id: "keys", label: "API Access Keys" },
+  { id: "my-keys", label: "My API keys" },
   { id: "workspaces", label: "Workspaces" },
   { id: "data-domains", label: "Data Domains" }
 ] as const;
@@ -74,6 +76,7 @@ export function AccessIamPage({
       {tab === "users" && <UsersTab roles={roles} departments={departments} catalogModels={overview?.modelCatalog.models ?? []} currentActorId={currentActorId} showToast={showToast} />}
       {tab === "roles" && <RolesTab roles={roles} currentActorId={currentActorId} showToast={showToast} onChanged={loadOverview} />}
       {tab === "keys" && <KeysTab keys={overview?.operations.apiKeys ?? []} currentActorId={currentActorId} showToast={showToast} onChanged={loadOverview} />}
+      {tab === "my-keys" && <MyApiKeysTab showToast={showToast} />}
       {tab === "invitations" && <InvitationsTab departments={departments} showToast={showToast} />}
       {tab === "workspaces" && <WorkspacesTab departments={departments} showToast={showToast} onMembershipChanged={onWorkspaceMembershipChanged} />}
       {tab === "data-domains" && <DataDomainsTab activeTenant={activeTenant} currentActorId={currentActorId} showToast={showToast} onMembershipChanged={onWorkspaceMembershipChanged} />}
