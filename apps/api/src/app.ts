@@ -52,6 +52,7 @@ import apiKeyRoutes from "./routes/api-keys.js";
 import { departmentAdminRoutes } from "./routes/department-admin.js";
 import { workspaceAdminRoutes } from "./routes/workspace-admin.js";
 import { dataDomainAdminRoutes } from "./routes/data-domain-admin.js";
+import { userInvitationRoutes } from "./routes/user-invitations.js";
 import { databaseCatalogAdminRoutes } from "./routes/database-catalog-admin.js";
 import { modelRegistryAdminRoutes } from "./routes/model-registry-admin.js";
 import { gpuSchedulingRoutes } from "./routes/gpu-scheduling.js";
@@ -60,6 +61,7 @@ import { controlPlaneAnalyticsRoutes } from "./routes/control-plane-analytics.js
 import { policySimulationRoutes } from "./routes/policy-simulation.js";
 import { chatRoutes } from "./routes/chat.js";
 import { quotaAdminRoutes } from "./routes/quota-admin.js";
+import { quotaWorkspaceFor } from "./infrastructure/quota-engine.js";
 import { egressPolicyRoutes } from "./routes/egress-policy.js";
 import { platformSettingsRoutes } from "./routes/platform-settings.js";
 import { languageConfigRoutes } from "./routes/language-config.js";
@@ -1351,12 +1353,25 @@ export const createApp = (options?: {
             const tenantId = principal.tenantId ?? systemTenantId();
             const department =
               (user as { department?: string }).department ?? "default";
+            // Department → workspace → user: the request also counts against
+            // the workspace it is made in (one the user is a member of).
+            const workspaceHeader = request.headers["x-federis-workspace-id"];
+            const workspaceId = quotaWorkspaceFor({
+              requested:
+                (request.body as { workspaceId?: unknown } | undefined)?.workspaceId ??
+                (Array.isArray(workspaceHeader) ? workspaceHeader[0] : workspaceHeader),
+              memberships:
+                app.platform.userDirectory.getUserById(user.id)?.workspaceIds ??
+                (user as { workspaceIds?: string[] }).workspaceIds
+            });
             let quotaResult;
             try {
-              quotaResult = await app.platform.quotaEngine.check({
+              quotaResult = await app.platform.quotaEngine.acquire({
                 tenantId,
                 userId: user.id,
-                department
+                department,
+                workspaceId,
+                requestId: request.id
               });
             } catch (error) {
               if (
@@ -1406,21 +1421,20 @@ export const createApp = (options?: {
                 limitType: quotaResult.limitType
               });
             }
-            // Record the request and attach informational headers
-            app.platform.quotaEngine.record({
-              tenantId,
-              userId: user.id,
-              department
-            });
+            // acquire() already reserved the request in every scope; attach
+            // informational headers.
             for (const [header, value] of Object.entries(quotaResult.headers)) {
               if (value !== undefined) reply.header(header, value);
             }
-            // Release the concurrent slot when the response is sent
-            reply.raw.once("finish", () => {
-              void Promise.resolve(app.platform.quotaEngine.release(tenantId, department)).catch((err: unknown) =>
-                app.log.error({ err, tenantId, department }, "Could not release the department's concurrent request slot")
+            // Release every slot it took (department, workspace and user)
+            // when the response is sent, or when the connection closes first.
+            const releaseQuota = () => {
+              void quotaResult.release().catch((err: unknown) =>
+                app.log.error({ err, tenantId, department }, "Could not release the request's concurrent quota slots")
               );
-            });
+            };
+            reply.raw.once("finish", releaseQuota);
+            reply.raw.once("close", releaseQuota);
           }
 
           // Legacy per-user RPM fallback (for users with rateLimit set directly, no department)
@@ -1747,6 +1761,7 @@ export const createApp = (options?: {
   app.register(departmentAdminRoutes);
   app.register(workspaceAdminRoutes);
   app.register(dataDomainAdminRoutes);
+  app.register(userInvitationRoutes, {});
   app.register(databaseCatalogAdminRoutes);
   app.register(modelRegistryAdminRoutes);
   app.register(gpuSchedulingRoutes);

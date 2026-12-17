@@ -19,8 +19,15 @@ export type TokenBudgetDecision = {
   budgetTokens: number | null;
   consumedTokens: number | null;
   reservationId?: string;
+  /** The workspace the request was charged to, when it was made in one. */
+  workspaceId?: string;
+  /** The scope whose ceiling decided a denial (null when reserved). */
+  decidingScope?: BudgetScope | null;
   reason: string;
 };
+
+export type BudgetScope = "DEPARTMENT" | "WORKSPACE" | "USER";
+type BudgetScopeState = { scope: BudgetScope; id: string; budgetTokens: number | null; consumedTokens: number };
 
 export type ApprovalDecision = {
   outcome: "NOT_REQUIRED" | "APPROVED" | "DENIED";
@@ -41,6 +48,8 @@ export interface TokenBudgetGovernor {
     estimatedTokens: number;
     requestId: string;
     userId: string;
+    /** The workspace the request is made in (a membership the caller checked). */
+    workspaceId?: string | null;
   }): Promise<TokenBudgetDecision>;
   finalize(
     decision: TokenBudgetDecision,
@@ -420,36 +429,139 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
     );
   }
 
+  // Writes one BUDGET decision row in the caller's tenant transaction.
+  private async auditBudgetDecision(
+    client: PoolClient,
+    input: { tenantId: string; requestId: string; userId: string; estimatedTokens: number },
+    decision: TokenBudgetDecision,
+    context: { deptId: string | null; workspaceId: string | null; scopes: BudgetScopeState[] }
+  ): Promise<void> {
+    await client.query(
+      `INSERT INTO federis_quota_decisions
+         (tenant_id, request_id, user_id, dept_id, workspace_id, stage, outcome,
+          deciding_scope, limit_type, reason, details)
+       VALUES ($1, $2, $3, $4, $5, 'BUDGET', $6, $7, $8, $9, $10)`,
+      [
+        input.tenantId,
+        input.requestId,
+        input.userId,
+        context.deptId,
+        context.workspaceId,
+        decision.outcome === "DENIED" ? "DENIED" : "ALLOWED",
+        decision.decidingScope ?? null,
+        decision.outcome === "DENIED" ? "BUDGET" : null,
+        decision.reason,
+        JSON.stringify({
+          estimatedTokens: input.estimatedTokens,
+          scopes: context.scopes.map((scope) => ({
+            scope: scope.scope,
+            id: scope.id,
+            budgetTokens: scope.budgetTokens,
+            consumedTokens: scope.consumedTokens
+          }))
+        })
+      ]
+    );
+  }
+
+  // Department → workspace → user. A request made in a workspace is charged
+  // to the user, the workspace and the workspace's owning department (or the
+  // user's own department when the workspace has no owner, or there is no
+  // workspace). Every row is locked FOR UPDATE in one transaction, every
+  // ceiling is checked, and either all of them are charged or none is. When
+  // several ceilings would be exceeded, the one with the least room left
+  // decides. Each decision is written to federis_quota_decisions.
   async reserve(input: {
     tenantId: string;
     department: string;
     estimatedTokens: number;
     requestId: string;
     userId: string;
+    workspaceId?: string | null;
   }): Promise<TokenBudgetDecision> {
     return withTenantTransaction(this.pool, input.tenantId, async (client) => {
-      const quota = await client.query<{
-        dept_id: string;
-        token_budget_monthly: string;
-      }>(
-        `SELECT d.dept_id, d.token_budget_monthly
-         FROM federis_departments d
-         WHERE d.tenant_id = $1 AND (d.code = $2 OR d.name = $2)
-           AND d.status = 'ACTIVE'
-         FOR UPDATE`,
-        [input.tenantId, input.department]
-      );
+      const scopes: BudgetScopeState[] = [];
+      const decide = async (
+        decision: TokenBudgetDecision,
+        deptId: string | null,
+        workspaceId: string | null
+      ): Promise<TokenBudgetDecision> => {
+        await this.auditBudgetDecision(client, input, decision, { deptId, workspaceId, scopes });
+        return decision;
+      };
+      const denied = (
+        reason: string,
+        decidingScope: BudgetScope,
+        budgetTokens: number | null,
+        consumedTokens: number | null
+      ): TokenBudgetDecision => ({
+        outcome: "DENIED",
+        tenantId: input.tenantId,
+        department: input.department,
+        estimatedTokens: input.estimatedTokens,
+        budgetTokens,
+        consumedTokens,
+        decidingScope,
+        ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+        reason
+      });
+
+      const workspace = input.workspaceId
+        ? (
+            await client.query<{
+              workspace_id: string;
+              owner_dept_id: string | null;
+              status: string;
+              token_budget_monthly: string;
+            }>(
+              `SELECT workspace_id, owner_dept_id, status, token_budget_monthly
+                 FROM federis_workspaces
+                WHERE tenant_id = $1 AND workspace_id = $2
+                FOR UPDATE`,
+              [input.tenantId, input.workspaceId]
+            )
+          ).rows[0]
+        : undefined;
+      const workspaceId = workspace?.workspace_id ?? null;
+      if (workspace && workspace.status !== "ACTIVE") {
+        return decide(
+          denied("This workspace is not active, so requests made in it are not allowed.", "WORKSPACE", null, null),
+          null,
+          workspaceId
+        );
+      }
+
+      const quota = workspace?.owner_dept_id
+        ? await client.query<{ dept_id: string; token_budget_monthly: string }>(
+            `SELECT d.dept_id, d.token_budget_monthly
+             FROM federis_departments d
+             WHERE d.tenant_id = $1 AND d.dept_id = $2
+               AND d.status = 'ACTIVE'
+             FOR UPDATE`,
+            [input.tenantId, workspace.owner_dept_id]
+          )
+        : await client.query<{ dept_id: string; token_budget_monthly: string }>(
+            `SELECT d.dept_id, d.token_budget_monthly
+             FROM federis_departments d
+             WHERE d.tenant_id = $1 AND (d.code = $2 OR d.name = $2)
+               AND d.status = 'ACTIVE'
+             FOR UPDATE`,
+            [input.tenantId, input.department]
+          );
       const row = quota.rows[0];
       if (!row) {
-        return {
-          outcome: "DENIED",
-          tenantId: input.tenantId,
-          department: input.department,
-          estimatedTokens: input.estimatedTokens,
-          budgetTokens: null,
-          consumedTokens: null,
-          reason: "No active department token quota exists for this tenant and user."
-        };
+        return decide(
+          denied(
+            workspace?.owner_dept_id
+              ? "The department that owns this workspace has no active token quota."
+              : "No active department token quota exists for this tenant and user.",
+            "DEPARTMENT",
+            null,
+            null
+          ),
+          null,
+          workspaceId
+        );
       }
 
       const periodStart = new Date();
@@ -475,23 +587,32 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
       const budgetTokens = Number(row.token_budget_monthly);
       // A zero monthly budget is the documented unlimited setting. It must not
       // become an implicit deny-all policy merely because enforcement is enabled.
-      // The department ceiling applies to every user in the department: once
-      // it is reached, no further request from any user in that department is
-      // reserved, regardless of that user's own remaining budget.
-      if (budgetTokens > 0 && consumedTokens + input.estimatedTokens > budgetTokens) {
-        return {
-          outcome: "DENIED",
-          tenantId: input.tenantId,
-          department: input.department,
-          estimatedTokens: input.estimatedTokens,
-          budgetTokens,
-          consumedTokens,
-          reason: "The estimated request tokens would exceed the monthly department budget."
-        };
+      scopes.push({ scope: "DEPARTMENT", id: row.dept_id, budgetTokens: budgetTokens > 0 ? budgetTokens : null, consumedTokens });
+
+      if (workspace) {
+        await client.query(
+          `INSERT INTO federis_workspace_usage (tenant_id, workspace_id, period_start)
+           VALUES ($1, $2, $3::date)
+           ON CONFLICT (tenant_id, workspace_id, period_start) DO NOTHING`,
+          [input.tenantId, workspace.workspace_id, periodStart.toISOString()]
+        );
+        const workspaceUsage = await client.query<{ tokens_consumed: string }>(
+          `SELECT tokens_consumed FROM federis_workspace_usage
+           WHERE tenant_id = $1 AND workspace_id = $2 AND period_start = $3::date
+           FOR UPDATE`,
+          [input.tenantId, workspace.workspace_id, periodStart.toISOString()]
+        );
+        const workspaceBudget = Number(workspace.token_budget_monthly);
+        scopes.push({
+          scope: "WORKSPACE",
+          id: workspace.workspace_id,
+          budgetTokens: workspaceBudget > 0 ? workspaceBudget : null,
+          consumedTokens: Number(workspaceUsage.rows[0]?.tokens_consumed ?? 0)
+        });
       }
 
       // A per-user monthly budget override, when set, is an additional
-      // ceiling underneath the department budget — not a replacement for it.
+      // ceiling underneath the department and workspace — not a replacement.
       const userOverride = await client.query<{ token_budget_monthly: string | null; requests_enabled: boolean }>(
         `SELECT token_budget_monthly, requests_enabled
          FROM federis_user_quotas
@@ -502,32 +623,41 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
       );
       const userQuota = userOverride.rows[0];
       if (userQuota && userQuota.requests_enabled === false) {
-        return {
-          outcome: "DENIED",
-          tenantId: input.tenantId,
-          department: input.department,
-          estimatedTokens: input.estimatedTokens,
-          budgetTokens,
-          consumedTokens,
-          reason: "This user's access is disabled by an administrator override."
-        };
+        return decide(
+          denied("This user's access is disabled by an administrator override.", "USER", budgetTokens, consumedTokens),
+          row.dept_id,
+          workspaceId
+        );
       }
       const userBudgetTokens =
         userQuota?.token_budget_monthly !== null && userQuota?.token_budget_monthly !== undefined
           ? Number(userQuota.token_budget_monthly)
           : null;
       const lockedUserUsage = await this.lockUserMonthUsage(client, input.tenantId, input.userId);
-      const userConsumedTokens = lockedUserUsage.priorMonthTokens + lockedUserUsage.todayTokens;
-      if (userBudgetTokens !== null && userBudgetTokens > 0 && userConsumedTokens + input.estimatedTokens > userBudgetTokens) {
-        return {
-          outcome: "DENIED",
-          tenantId: input.tenantId,
-          department: input.department,
-          estimatedTokens: input.estimatedTokens,
-          budgetTokens: userBudgetTokens,
-          consumedTokens: userConsumedTokens,
-          reason: "The estimated request tokens would exceed this user's monthly token budget."
-        };
+      scopes.push({
+        scope: "USER",
+        id: input.userId,
+        budgetTokens: userBudgetTokens !== null && userBudgetTokens > 0 ? userBudgetTokens : null,
+        consumedTokens: lockedUserUsage.priorMonthTokens + lockedUserUsage.todayTokens
+      });
+
+      // The tightest ceiling: the exceeded scope with the least room left.
+      const exceeded = scopes
+        .filter((scope) => scope.budgetTokens !== null && scope.consumedTokens + input.estimatedTokens > scope.budgetTokens)
+        .sort((a, b) => a.budgetTokens! - a.consumedTokens - (b.budgetTokens! - b.consumedTokens));
+      const tightest = exceeded[0];
+      if (tightest) {
+        const reason =
+          tightest.scope === "DEPARTMENT"
+            ? "The estimated request tokens would exceed the monthly department budget."
+            : tightest.scope === "WORKSPACE"
+              ? "The estimated request tokens would exceed the monthly workspace budget."
+              : "The estimated request tokens would exceed this user's monthly token budget.";
+        return decide(
+          denied(reason, tightest.scope, tightest.budgetTokens, tightest.consumedTokens),
+          row.dept_id,
+          workspaceId
+        );
       }
 
       const reservationId = `tbr_${randomUUID()}`;
@@ -537,25 +667,41 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
          WHERE tenant_id = $2 AND dept_id = $3 AND period_start = $4::date`,
         [input.estimatedTokens, input.tenantId, row.dept_id, periodStart.toISOString()]
       );
+      if (workspace) {
+        await client.query(
+          `UPDATE federis_workspace_usage
+           SET tokens_consumed = tokens_consumed + $1, api_calls = api_calls + 1, updated_at = NOW()
+           WHERE tenant_id = $2 AND workspace_id = $3 AND period_start = $4::date`,
+          [input.estimatedTokens, input.tenantId, workspace.workspace_id, periodStart.toISOString()]
+        );
+      }
       await this.writeUserMonthUsage(client, input.tenantId, input.userId, lockedUserUsage, input.estimatedTokens, 1);
       await client.query(
         `INSERT INTO federis_token_budget_reservations
            (reservation_id, tenant_id, dept_id, request_id, user_id,
-            period_start, estimated_tokens, status)
-         VALUES ($1, $2, $3, $4, $5, $6::date, $7, 'RESERVED')`,
-        [reservationId, input.tenantId, row.dept_id, input.requestId, input.userId, periodStart.toISOString(), input.estimatedTokens]
+            period_start, estimated_tokens, status, workspace_id)
+         VALUES ($1, $2, $3, $4, $5, $6::date, $7, 'RESERVED', $8)`,
+        [reservationId, input.tenantId, row.dept_id, input.requestId, input.userId, periodStart.toISOString(), input.estimatedTokens, workspaceId]
       );
 
-      return {
-        outcome: "RESERVED",
-        tenantId: input.tenantId,
-        department: input.department,
-        estimatedTokens: input.estimatedTokens,
-        budgetTokens,
-        consumedTokens,
-        reservationId,
-        reason: "Tokens were atomically reserved against the monthly department and user budgets."
-      };
+      return decide(
+        {
+          outcome: "RESERVED",
+          tenantId: input.tenantId,
+          department: input.department,
+          estimatedTokens: input.estimatedTokens,
+          budgetTokens,
+          consumedTokens,
+          reservationId,
+          decidingScope: null,
+          ...(workspaceId ? { workspaceId } : {}),
+          reason: workspace
+            ? "Tokens were atomically reserved against the monthly department, workspace and user budgets."
+            : "Tokens were atomically reserved against the monthly department and user budgets."
+        },
+        row.dept_id,
+        workspaceId
+      );
     });
   }
 
@@ -573,8 +719,9 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
         estimated_tokens: number;
         status: string;
         user_id: string;
+        workspace_id: string | null;
       }>(
-        `SELECT dept_id, period_start, estimated_tokens, status, user_id
+        `SELECT dept_id, period_start, estimated_tokens, status, user_id, workspace_id
          FROM federis_token_budget_reservations
          WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`,
         [decision.tenantId, decision.reservationId]
@@ -599,6 +746,14 @@ export class PostgresTokenBudgetGovernor implements TokenBudgetGovernor {
           row.period_start
         ]
       );
+      if (row.workspace_id) {
+        await client.query(
+          `UPDATE federis_workspace_usage
+           SET tokens_consumed = GREATEST(0, tokens_consumed + $1 - $2), updated_at = NOW()
+           WHERE tenant_id = $3 AND workspace_id = $4 AND period_start = $5`,
+          [normalizedActual, row.estimated_tokens, decision.tenantId, row.workspace_id, row.period_start]
+        );
+      }
       // Reconcile the user's day/month counters from the estimate to the
       // actual token count. This assumes the reservation and its finalize
       // call fall on the same calendar day, which holds for the governed

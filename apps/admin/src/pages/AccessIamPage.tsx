@@ -2,6 +2,7 @@ import { KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { DataDomainsTab } from "../components/access/DataDomainsTab.js";
+import { InvitationsTab } from "../components/access/InvitationsTab.js";
 import { KeysTab } from "../components/access/KeysTab.js";
 import { RolesTab } from "../components/access/RolesTab.js";
 import { UsersTab } from "../components/access/UsersTab.js";
@@ -12,13 +13,14 @@ import { fetchAdminOverview, fetchDepartments } from "../lib/api.js";
 import type { AdminOverview } from "@federis/contracts";
 import type { Department } from "../lib/access.js";
 
-// App, user and RBAC management: governed users, managed roles, API access
-// keys, workspaces and data domains. The users, workspaces and data domains are
+// App, user and RBAC management: governed users, invitations, managed roles,
+// API access keys, workspaces and data domains. The users, workspaces and data domains are
 // listed by the server; the roles and keys come with the admin overview.
 
-type Tab = "users" | "roles" | "keys" | "workspaces" | "data-domains";
+type Tab = "users" | "invitations" | "roles" | "keys" | "workspaces" | "data-domains";
 const TABS = [
   { id: "users", label: "Governed Users" },
+  { id: "invitations", label: "Invitations" },
   { id: "roles", label: "Managed Roles" },
   { id: "keys", label: "API Access Keys" },
   { id: "workspaces", label: "Workspaces" },
@@ -72,7 +74,8 @@ export function AccessIamPage({
       {tab === "users" && <UsersTab roles={roles} departments={departments} catalogModels={overview?.modelCatalog.models ?? []} currentActorId={currentActorId} showToast={showToast} />}
       {tab === "roles" && <RolesTab roles={roles} currentActorId={currentActorId} showToast={showToast} onChanged={loadOverview} />}
       {tab === "keys" && <KeysTab keys={overview?.operations.apiKeys ?? []} currentActorId={currentActorId} showToast={showToast} onChanged={loadOverview} />}
-      {tab === "workspaces" && <WorkspacesTab showToast={showToast} onMembershipChanged={onWorkspaceMembershipChanged} />}
+      {tab === "invitations" && <InvitationsTab departments={departments} showToast={showToast} />}
+      {tab === "workspaces" && <WorkspacesTab departments={departments} showToast={showToast} onMembershipChanged={onWorkspaceMembershipChanged} />}
       {tab === "data-domains" && <DataDomainsTab activeTenant={activeTenant} currentActorId={currentActorId} showToast={showToast} onMembershipChanged={onWorkspaceMembershipChanged} />}
       {toastHost}
     </GovScope>

@@ -332,6 +332,14 @@ export async function departmentAdminRoutes(app: FastifyInstance) {
     try {
       const tenantId = tenantIdFor(request);
       const archived = await withTenantTransaction(pool, tenantId, async (client) => {
+        // A department that still owns active workspaces keeps them in its
+        // quota hierarchy; archiving it would leave them charged to nothing.
+        const owned = await client.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM federis_workspaces
+           WHERE tenant_id = $1 AND owner_dept_id = $2 AND status <> 'ARCHIVED'`,
+          [tenantId, dept_id]
+        );
+        if ((owned.rows[0]?.count ?? 0) > 0) return "owns-workspaces" as const;
         const result = await client.query(
           `UPDATE federis_departments SET status = 'ARCHIVED', updated_at = NOW()
            WHERE tenant_id = $1 AND dept_id = $2 AND status <> 'ARCHIVED'
@@ -342,6 +350,15 @@ export async function departmentAdminRoutes(app: FastifyInstance) {
         await auditDepartment(client, tenantId, dept_id, "ARCHIVED", request.user.sub, {});
         return true;
       });
+      if (archived === "owns-workspaces") {
+        return reply.code(409).send({
+          success: false,
+          errorCode: "FEDERIS-4091",
+          message: "This department still owns active workspaces. Move them to another department or archive them first.",
+          requestId: request.id,
+          timestamp: new Date().toISOString()
+        });
+      }
       if (!archived) {
         return reply.code(404).send({ success: false, error: "Department not found" });
       }
@@ -356,6 +373,49 @@ export async function departmentAdminRoutes(app: FastifyInstance) {
     requestId: request.id,
     timestamp: new Date().toISOString()
   });
+    }
+  });
+
+  // The workspaces a department owns, with their limits and this month's usage.
+  app.get("/api/admin/departments/:dept_id/workspaces", async (request, reply) => {
+    const { dept_id } = request.params as { dept_id: string };
+    try {
+      const tenantId = tenantIdFor(request);
+      const result = await withTenantTransaction(pool, tenantId, async (client) => {
+        const department = await client.query(
+          "SELECT dept_id FROM federis_departments WHERE tenant_id = $1 AND dept_id = $2",
+          [tenantId, dept_id]
+        );
+        if (!department.rows[0]) return undefined;
+        return client.query(
+          `SELECT w.workspace_id, w.name, w.code, w.status,
+                  w.token_budget_monthly, w.rate_limit_rpm, w.rate_limit_tokens_per_min,
+                  w.max_concurrent_requests,
+                  COALESCE(u.tokens_consumed, 0) AS tokens_consumed_mtd,
+                  COALESCE(u.api_calls, 0) AS requests_mtd
+           FROM federis_workspaces w
+           LEFT JOIN federis_workspace_usage u
+             ON u.tenant_id = w.tenant_id AND u.workspace_id = w.workspace_id
+            AND u.period_start = date_trunc('month', NOW())::date
+           WHERE w.tenant_id = $1 AND w.owner_dept_id = $2 AND w.status <> 'ARCHIVED'
+           ORDER BY w.name`,
+          [tenantId, dept_id]
+        );
+      });
+      if (!result) {
+        return reply.code(404).send({ success: false, error: "Department not found" });
+      }
+      return reply.send({ success: true, data: result.rows });
+    } catch (error) {
+      request.log.error(error, "Failed to retrieve department workspaces");
+      return reply.status(503).send({
+        productName: "Federis AI",
+        errorCode: "FEDERIS-5020",
+        message: "The operation could not be completed due to a temporary service issue. Please try again.",
+        suggestedAction: "Retry in a few moments",
+        requestId: request.id,
+        timestamp: new Date().toISOString()
+      });
     }
   });
 
@@ -431,6 +491,7 @@ export async function departmentAdminRoutes(app: FastifyInstance) {
       if (!quota) {
         return reply.code(404).send({ success: false, error: "Department not found" });
       }
+      app.platform?.quotaEngine?.invalidateTenant(tenantId);
       return reply.send({ success: true, data: quota });
     } catch (error) {
       request.log.error(error, "Failed to update department quota");

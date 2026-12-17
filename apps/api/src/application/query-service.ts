@@ -1083,13 +1083,15 @@ export class QueryService {
     tenantId: string;
     estimatedTokens: number;
     requestId: string;
+    workspaceId?: string | null;
   }): Promise<{ allowed: boolean; reason: string }> {
     const decision = await this.tokenBudgetGovernor.reserve({
       tenantId: input.tenantId,
       department: input.department,
       estimatedTokens: input.estimatedTokens,
       requestId: input.requestId,
-      userId: input.userId
+      userId: input.userId,
+      workspaceId: input.workspaceId ?? null
     });
     if (decision.outcome === "DENIED") {
       return { allowed: false, reason: decision.reason };
@@ -1860,12 +1862,19 @@ export class QueryService {
       sovereigntyDecision.outcome !== "DENY" &&
       approvalDecision.outcome !== "DENIED"
     ) {
+      // Charged to the workspace too only when the user is a member of it.
+      const budgetWorkspaceId =
+        requestContext.resource.workspaceId &&
+        (enrichedUser.workspaceIds ?? []).includes(requestContext.resource.workspaceId)
+          ? requestContext.resource.workspaceId
+          : null;
       tokenBudgetDecision = await this.tokenBudgetGovernor.reserve({
         tenantId: requestContext.resource.tenantId ?? defaultTenantId(),
         department: enrichedUser.department,
         estimatedTokens: tokenBudgetDecision.estimatedTokens,
         requestId,
-        userId: enrichedUser.id
+        userId: enrichedUser.id,
+        workspaceId: budgetWorkspaceId
       });
       appendAudit(
         makeAuditEvent(

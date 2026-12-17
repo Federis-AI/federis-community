@@ -12,8 +12,9 @@ type FastifyWithPg = FastifyInstance & { pg?: { pool?: Pool } };
 /**
  * Workspace administration routes.
  *
- * Workspace is a sibling of Department under Tenant (Tenant owns many
- * Workspaces), but unlike Department it is many-to-many with User: a user
+ * A workspace may be owned by one department of its tenant (owner_dept_id,
+ * migration 0150); quota then rolls up department → workspace → user (see
+ * quota-engine.ts). Unlike Department, a workspace is many-to-many with User: a user
  * may hold several workspace memberships (via federis_user_workspaces), and
  * a resource (workflow/connector) declares exactly one workspace it belongs
  * to. Structured identically to department-admin.ts (tenantIdFor,
@@ -29,14 +30,27 @@ const CreateWorkspaceSchema = z.object({
     .max(50)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   description: z.string().max(500).optional(),
-  status: z.enum(["ACTIVE", "SUSPENDED"]).default("ACTIVE")
+  status: z.enum(["ACTIVE", "SUSPENDED"]).default("ACTIVE"),
+  owner_dept_id: z.string().min(1).nullable().optional(),
+  token_budget_monthly: z.number().int().min(0).optional(),
+  rate_limit_rpm: z.number().int().positive().nullable().optional(),
+  rate_limit_tokens_per_min: z.number().int().positive().nullable().optional(),
+  max_concurrent_requests: z.number().int().positive().nullable().optional()
 });
 
-const UpdateWorkspaceSchema = CreateWorkspaceSchema.pick({
-  name: true,
-  description: true,
-  status: true
+const UpdateWorkspaceSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500),
+  status: z.enum(["ACTIVE", "SUSPENDED"]),
+  owner_dept_id: z.string().min(1).nullable()
 }).partial();
+
+export const WorkspaceQuotaSchema = z.object({
+  token_budget_monthly: z.number().int().min(0).optional(),
+  rate_limit_rpm: z.number().int().positive().nullable().optional(),
+  rate_limit_tokens_per_min: z.number().int().positive().nullable().optional(),
+  max_concurrent_requests: z.number().int().positive().nullable().optional()
+});
 
 const AssignUserSchema = z.object({
   user_id: z.string().min(1)
@@ -74,17 +88,57 @@ const withTenantTransaction = async <T>(
 const workspaceSelect = `
   SELECT w.workspace_id, w.name, w.code, w.description, w.status,
          w.created_at, w.updated_at,
+         w.owner_dept_id, d.name AS owner_dept_name, d.code AS owner_dept_code,
+         w.token_budget_monthly, w.rate_limit_rpm, w.rate_limit_tokens_per_min,
+         w.max_concurrent_requests,
          COALESCE((
            SELECT count(*)::int FROM federis_user_workspaces uw
            WHERE uw.tenant_id = w.tenant_id AND uw.workspace_id = w.workspace_id
-         ), 0) AS user_count
-  FROM federis_workspaces w`;
+         ), 0) AS user_count,
+         COALESCE((
+           SELECT json_agg(wd.domain_id ORDER BY wd.domain_id)
+           FROM federis_workspace_data_domains wd
+           WHERE wd.tenant_id = w.tenant_id AND wd.workspace_id = w.workspace_id
+         ), '[]'::json) AS data_domain_ids
+  FROM federis_workspaces w
+  LEFT JOIN federis_departments d
+    ON d.tenant_id = w.tenant_id AND d.dept_id = w.owner_dept_id`;
+
+/** Whether a department of this tenant exists and is active (an owner must be). */
+export const isActiveDepartment = async (client: PoolClient, tenantId: string, deptId: string): Promise<boolean> =>
+  Boolean(
+    (
+      await client.query(
+        "SELECT 1 FROM federis_departments WHERE tenant_id = $1 AND dept_id = $2 AND status = 'ACTIVE'",
+        [tenantId, deptId]
+      )
+    ).rows[0]
+  );
+
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23505";
+
+const ownerNotFound = (reply: FastifyReply) =>
+  reply.code(400).send({
+    success: false,
+    errorCode: "FEDERIS-4041",
+    message: "The owner department does not exist in this tenant or is not active."
+  });
+
+const OWNER_NOT_FOUND = Symbol("owner-not-found");
 
 const auditWorkspace = async (
   client: PoolClient,
   tenantId: string,
   workspaceId: string,
-  action: "CREATED" | "UPDATED" | "ARCHIVED" | "USER_ASSIGNED" | "USER_REMOVED",
+  action:
+    | "CREATED"
+    | "UPDATED"
+    | "ARCHIVED"
+    | "USER_ASSIGNED"
+    | "USER_REMOVED"
+    | "OWNER_CHANGED"
+    | "QUOTA_UPDATED",
   actorId: string,
   details: Record<string, unknown>
 ): Promise<void> => {
@@ -137,11 +191,28 @@ export async function workspaceAdminRoutes(app: FastifyInstance) {
       const workspaceId = `ws_${randomUUID().slice(0, 12)}`;
       const workspace = await withTenantTransaction(pool, tenantId, async (client) => {
         const data = parsed.data;
+        if (data.owner_dept_id && !(await isActiveDepartment(client, tenantId, data.owner_dept_id))) {
+          return OWNER_NOT_FOUND;
+        }
         await client.query(
           `INSERT INTO federis_workspaces
-             (workspace_id, tenant_id, name, code, description, status, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())`,
-          [workspaceId, tenantId, data.name, data.code, data.description ?? null, data.status]
+             (workspace_id, tenant_id, name, code, description, status, owner_dept_id,
+              token_budget_monthly, rate_limit_rpm, rate_limit_tokens_per_min,
+              max_concurrent_requests, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW())`,
+          [
+            workspaceId,
+            tenantId,
+            data.name,
+            data.code,
+            data.description ?? null,
+            data.status,
+            data.owner_dept_id ?? null,
+            data.token_budget_monthly ?? 0,
+            data.rate_limit_rpm ?? null,
+            data.rate_limit_tokens_per_min ?? null,
+            data.max_concurrent_requests ?? null
+          ]
         );
         await auditWorkspace(client, tenantId, workspaceId, "CREATED", actorId, {
           workspace: data
@@ -152,8 +223,17 @@ export async function workspaceAdminRoutes(app: FastifyInstance) {
         );
         return result.rows[0];
       });
+      if (workspace === OWNER_NOT_FOUND) return ownerNotFound(reply);
+      app.platform?.quotaEngine?.invalidateTenant(tenantId);
       return reply.code(201).send({ success: true, data: workspace });
     } catch (error) {
+      if (isUniqueViolation(error)) {
+        return reply.code(409).send({
+          success: false,
+          errorCode: "FEDERIS-4090",
+          message: "A workspace with this code already exists for this tenant. Choose a different code."
+        });
+      }
       request.log.error(error, "Failed to create workspace");
       return serviceUnavailable(request, reply);
     }
@@ -209,6 +289,62 @@ export async function workspaceAdminRoutes(app: FastifyInstance) {
     try {
       const tenantId = tenantIdFor(request);
       const result = await withTenantTransaction(pool, tenantId, async (client) => {
+        const owner = parsed.data.owner_dept_id;
+        if (owner && !(await isActiveDepartment(client, tenantId, owner))) return OWNER_NOT_FOUND;
+        const before = await client.query<{ owner_dept_id: string | null }>(
+          "SELECT owner_dept_id FROM federis_workspaces WHERE tenant_id = $1 AND workspace_id = $2 FOR UPDATE",
+          [tenantId, workspace_id]
+        );
+        if (!before.rows[0]) return undefined;
+        const values = fields.map(([, value]) => value);
+        const assignments = fields.map(([field], index) => `${field} = $${index + 3}`);
+        await client.query(
+          `UPDATE federis_workspaces SET ${assignments.join(", ")}, updated_at = NOW()
+           WHERE tenant_id = $1 AND workspace_id = $2`,
+          [tenantId, workspace_id, ...values]
+        );
+        await auditWorkspace(client, tenantId, workspace_id, "UPDATED", request.user.sub, {
+          changes: parsed.data
+        });
+        if (owner !== undefined && owner !== before.rows[0].owner_dept_id) {
+          await auditWorkspace(client, tenantId, workspace_id, "OWNER_CHANGED", request.user.sub, {
+            from: before.rows[0].owner_dept_id,
+            to: owner
+          });
+        }
+        const row = await client.query(
+          `${workspaceSelect} WHERE w.tenant_id = $1 AND w.workspace_id = $2`,
+          [tenantId, workspace_id]
+        );
+        return row.rows[0];
+      });
+      if (result === OWNER_NOT_FOUND) return ownerNotFound(reply);
+      if (!result) {
+        return reply.code(404).send({ success: false, error: "Workspace not found" });
+      }
+      app.platform?.quotaEngine?.invalidateTenant(tenantId);
+      return reply.send({ success: true, data: result });
+    } catch (error) {
+      request.log.error(error, "Failed to update workspace");
+      return serviceUnavailable(request, reply);
+    }
+  });
+
+  // Workspace limits: the middle level of the department → workspace → user
+  // hierarchy. The tightest of the three applies to every request made here.
+  app.put("/api/admin/workspaces/:workspace_id/quota", async (request, reply) => {
+    const parsed = WorkspaceQuotaSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return invalidRequest(reply);
+    }
+    const fields = Object.entries(parsed.data).filter(([, value]) => value !== undefined);
+    if (!fields.length) {
+      return reply.code(400).send({ success: false, error: "No quota fields to update" });
+    }
+    const { workspace_id } = request.params as { workspace_id: string };
+    try {
+      const tenantId = tenantIdFor(request);
+      const result = await withTenantTransaction(pool, tenantId, async (client) => {
         const values = fields.map(([, value]) => value);
         const assignments = fields.map(([field], index) => `${field} = $${index + 3}`);
         const updated = await client.query(
@@ -217,21 +353,20 @@ export async function workspaceAdminRoutes(app: FastifyInstance) {
           [tenantId, workspace_id, ...values]
         );
         if (!updated.rows[0]) return undefined;
-        await auditWorkspace(client, tenantId, workspace_id, "UPDATED", request.user.sub, {
+        await auditWorkspace(client, tenantId, workspace_id, "QUOTA_UPDATED", request.user.sub, {
           changes: parsed.data
         });
-        const row = await client.query(
-          `${workspaceSelect} WHERE w.tenant_id = $1 AND w.workspace_id = $2`,
-          [tenantId, workspace_id]
-        );
-        return row.rows[0];
+        return (
+          await client.query(`${workspaceSelect} WHERE w.tenant_id = $1 AND w.workspace_id = $2`, [tenantId, workspace_id])
+        ).rows[0];
       });
       if (!result) {
         return reply.code(404).send({ success: false, error: "Workspace not found" });
       }
+      app.platform?.quotaEngine?.invalidateTenant(tenantId);
       return reply.send({ success: true, data: result });
     } catch (error) {
-      request.log.error(error, "Failed to update workspace");
+      request.log.error(error, "Failed to update workspace quota");
       return serviceUnavailable(request, reply);
     }
   });
