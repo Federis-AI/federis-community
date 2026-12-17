@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import cors from "@fastify/cors";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { createClient as createRedisClient } from "redis";
 import {
   ApprovedModelCatalogSchema,
   isOpenAiCompatibleEngine,
@@ -30,7 +29,8 @@ import {
 } from "./queue.js";
 import {
   InMemoryPriorityQueueBackend,
-  RedisPriorityQueueBackend
+  RedisPriorityQueueBackend,
+  createPriorityQueueClient
 } from "./priority-queue.js";
 import {
   buildMockInferenceResponse,
@@ -1069,7 +1069,7 @@ export const createInferenceGatewayApp = (options?: {
       ? (usePriorityQueue
           ? new RedisPriorityQueueBackend(
               config.FEDERIS_INFERENCE_QUEUE_NAME,
-              createRedisClient({ url: config.FEDERIS_INFERENCE_QUEUE_REDIS_URL! }).on("error", () => undefined)
+              createPriorityQueueClient(config.FEDERIS_INFERENCE_QUEUE_REDIS_URL!)
             )
           : new RedisInferenceQueueBackend(
               config.FEDERIS_INFERENCE_QUEUE_NAME,
