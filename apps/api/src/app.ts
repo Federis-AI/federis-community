@@ -1114,6 +1114,23 @@ export const createApp = (options?: {
     }
 
     if (!isFederisQueryRoute(request.method, routePathOf(request))) {
+      // Management API: admin, quota, guardrails, keys, … Not the query lane
+      // (limited below) and not health/metrics probes.
+      if (routePathOf(request).startsWith("/api/")) {
+        const managementResult = await app.platform.rateLimiter.check(
+          RATE_LIMIT_KEYS.ipManagement(request.ip),
+          config.FEDERIS_MANAGEMENT_RATE_LIMIT_MAX,
+          config.FEDERIS_RATE_LIMIT_WINDOW_MS
+        );
+        if (!managementResult.allowed) {
+          app.platform.metricsRegistry.incrementCounter("rate_limit_rejections_total");
+          reply.header("retry-after", String(managementResult.retryAfter));
+          return reply.status(429).send({
+            productName: "Federis AI",
+            error: "Rate limit exceeded for the management API."
+          });
+        }
+      }
       return;
     }
 
