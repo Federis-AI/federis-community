@@ -1,5 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
-import { extname, join, resolve, sep } from "node:path";
+import { extname, resolve, sep } from "node:path";
+
+import { safeJoin } from "./safe-input.js";
 
 import {
   GetObjectCommand,
@@ -127,7 +129,7 @@ export const fetchFromLocalDirectory = async (
   }
   const parts = await Promise.all(
     fileNames.map(async (fileName) => {
-      const bytes = await readFile(join(absolutePath, fileName));
+      const bytes = await readFile(safeJoin(absolutePath, fileName));
       const extracted = await extractDocumentText(fileName, bytes);
       return { fileName, text: extracted.text };
     })

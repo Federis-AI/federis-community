@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod/v3";
 
+import { hfRepoId } from "../infrastructure/safe-input.js";
 import { requireRole } from "../middleware/require-role.js";
 import { searchDirectoryPeople } from "../infrastructure/employee-directory.js";
 import { requireRoles } from "./access-control.js";
@@ -232,7 +233,9 @@ export const hfDefaultWeights = async (
   scope: "components" | "root",
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<{ gib: number; format: "safetensors" | "bin" } | undefined> => {
-  const url = `https://huggingface.co/api/models/${sourceModelId}/tree/main?recursive=true`;
+  const repo = hfRepoId(sourceModelId);
+  if (!repo) return undefined;
+  const url = `https://huggingface.co/api/models/${repo}/tree/main?recursive=true`;
   if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return undefined;
   try {
     const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });
@@ -341,7 +344,9 @@ export const isGgufRepo = async (
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<boolean> => {
   if (/gguf/iu.test(sourceModelId)) return true;
-  const url = `https://huggingface.co/api/models/${sourceModelId}/tree/main?recursive=true`;
+  const repo = hfRepoId(sourceModelId);
+  if (!repo) return false;
+  const url = `https://huggingface.co/api/models/${repo}/tree/main?recursive=true`;
   if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return false;
   try {
     const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });

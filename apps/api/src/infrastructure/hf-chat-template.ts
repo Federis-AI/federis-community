@@ -1,4 +1,5 @@
 import type { HfDiscoveryOptions } from "./capability-discovery.js";
+import { hfRepoId } from "./safe-input.js";
 
 /**
  * A Hugging Face repo's chat template: chat_template.jinja, else
@@ -9,8 +10,10 @@ export const hfChatTemplate = async (
   sourceModelId: string,
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<string | undefined> => {
+  const repo = hfRepoId(sourceModelId);
+  if (!repo) return undefined;
   const read = async (file: string): Promise<string | undefined> => {
-    const url = `https://huggingface.co/${sourceModelId}/resolve/main/${file}`;
+    const url = `https://huggingface.co/${repo}/resolve/main/${file}`;
     if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return undefined;
     try {
       const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });

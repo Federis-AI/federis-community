@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
 import { z } from "zod/v3";
 
+import { hfFileName, hfRepoId, hfRevision } from "./safe-input.js";
+
 import {
   buildTritonInferRequestBody,
   resolveTritonInferUrl,
@@ -261,8 +263,11 @@ export const fetchHuggingFaceJsonFile = async (
   filename: string,
   options: HfDiscoveryOptions
 ): Promise<{ json: Record<string, unknown>; origin: string } | undefined> => {
-  const revision = options.revision ?? "main";
-  const url = `https://huggingface.co/${sourceModelId}/raw/${revision}/${filename}`;
+  const repo = hfRepoId(sourceModelId);
+  const revision = hfRevision(options.revision ?? "main");
+  const file = hfFileName(filename);
+  if (!repo || !revision || !file) return undefined;
+  const url = `https://huggingface.co/${repo}/raw/${revision}/${file}`;
   if (options.egressPolicyEngine) {
     const egressCheck = options.egressPolicyEngine.check(url);
     if (!egressCheck.allowed) return undefined; // sovereign profile — never attempted, not a failure to report loudly
@@ -500,7 +505,9 @@ const fetchHuggingFaceHubMetadata = async (
   sourceModelId: string,
   options: HfDiscoveryOptions
 ): Promise<{ evidence: CapabilityEvidenceItem[]; origin: string } | undefined> => {
-  const url = `https://huggingface.co/api/models/${sourceModelId}`;
+  const repo = hfRepoId(sourceModelId);
+  if (!repo) return undefined;
+  const url = `https://huggingface.co/api/models/${repo}`;
   if (options.egressPolicyEngine) {
     const check = options.egressPolicyEngine.check(url);
     if (!check.allowed) return undefined;
