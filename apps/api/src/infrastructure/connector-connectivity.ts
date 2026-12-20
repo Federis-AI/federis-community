@@ -20,6 +20,8 @@ import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 
 import type { DataConnector } from "@federis/contracts";
 
+import { blockedInternalTarget } from "./internal-target-guard.js";
+
 /**
  * Real connectivity checks for the Data Connectors catalog — this used to
  * be entirely fake (checkConnectorHealth in admin.ts only verified that
@@ -345,6 +347,9 @@ async function checkApiFeed(config: Record<string, unknown>, options: ConnectorN
   if ("error" in request) {
     return { success: false, message: request.error };
   }
+
+  const internalTarget = await blockedInternalTarget(url.toString());
+  if (internalTarget) return { success: false, message: internalTarget };
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5_000);

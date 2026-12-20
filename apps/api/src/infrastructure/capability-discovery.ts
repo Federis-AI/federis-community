@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { z } from "zod/v3";
 
+import { blockedInternalTarget } from "./internal-target-guard.js";
 import { hfFileName, hfRepoId, hfRevision } from "./safe-input.js";
 
 import {
@@ -794,6 +795,8 @@ export const checkEndpointReachable = async (
 ): Promise<{ reachable: boolean; error?: string }> => {
   const egressDenied = withEgressCheck(endpointUrl, options);
   if (egressDenied) return { reachable: false, error: `blocked by egress policy: ${egressDenied}` };
+  const internalTarget = await blockedInternalTarget(endpointUrl);
+  if (internalTarget) return { reachable: false, error: internalTarget };
   const fetcher = options.fetcher ?? fetch;
   try {
     await fetcher(endpointUrl, {
