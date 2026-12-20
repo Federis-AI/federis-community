@@ -2553,9 +2553,11 @@ export const buildGatewayCatalog = async (
 // buffers equal-length, so timingSafeEqual never throws and the comparison
 // leaks neither content nor length.
 const bearerTokenMatches = (header: string | undefined, expected: string): boolean => {
-  const match = /^Bearer\s+(.+)$/i.exec(header ?? "");
-  if (!match?.[1]) return false;
-  const presented = createHash("sha256").update(match[1].trim()).digest();
+  const raw = header ?? "";
+  if (raw.length < 8 || raw.slice(0, 7).toLowerCase() !== "bearer ") return false;
+  const token = raw.slice(7).trim();
+  if (!token) return false;
+  const presented = createHash("sha256").update(token).digest();
   const wanted = createHash("sha256").update(expected).digest();
   return timingSafeEqual(presented, wanted);
 };

@@ -150,9 +150,9 @@ describe("Ollama model discovery", () => {
     ]);
     const seen: string[] = [];
     // The registry is allowed, its storage host isn't: the redirect is never followed.
-    const egressPolicyEngine = { check: (url: string) => ({ allowed: !url.startsWith(STORAGE), reason: "test" }) };
+    const egressPolicyEngine = { check: (url: string) => ({ allowed: new URL(url).origin !== STORAGE, reason: "test" }) };
     const result = await discoverOllamaModel("llama3:8b", { ollamaUrl: OLLAMA, registryUrl: REGISTRY, fetcher: fakeFetch(routes, seen), egressPolicyEngine });
-    expect(seen.some((url) => url.startsWith(STORAGE))).toBe(false);
+    expect(seen.some((url) => new URL(url).origin === STORAGE)).toBe(false);
     expect(result.task).toBeUndefined();
     expect(result.license).toBeUndefined();
 

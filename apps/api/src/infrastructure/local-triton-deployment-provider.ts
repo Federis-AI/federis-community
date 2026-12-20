@@ -1,5 +1,5 @@
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { slug } from "./model-deployment-provider.js";
 import {
@@ -65,11 +65,16 @@ export class LocalTritonDeploymentProvider implements TritonDeploymentTarget {
     input.onEvent?.("deploymentRequested", { modelId: input.modelId, target: "local-triton" });
 
     // The model repository entry, as the Kubernetes provider's config-writer writes it.
-    const modelDir = join(this.options.repositoryDir, name);
+    const baseRepoDir = resolve(this.options.repositoryDir);
+    const modelDir = resolve(baseRepoDir, name);
+    if (!modelDir.startsWith(baseRepoDir + sep)) {
+      refuse(`Invalid model repository path for "${input.modelId}".`);
+    }
+    const backendSrc = resolve(this.options.backendsDir, BACKEND_DIRS[input.tritonBackend], "model.py");
     await mkdir(join(modelDir, "1"), { recursive: true });
     await writeFile(join(modelDir, "config.pbtxt"), `${buildConfigPbtxt(input.modelId, input.tritonBackend, 0)}\n`);
     await writeFile(join(modelDir, "1", "model_config.json"), `${buildModelConfigJson({ ...input, gpuCount: 0 })}\n`);
-    await copyFile(join(this.options.backendsDir, BACKEND_DIRS[input.tritonBackend], "model.py"), join(modelDir, "1", "model.py"));
+    await copyFile(backendSrc, join(modelDir, "1", "model.py"));
     input.onEvent?.("deploymentSubmitted", { modelId: input.modelId, target: "local-triton" });
 
     let response: Response;

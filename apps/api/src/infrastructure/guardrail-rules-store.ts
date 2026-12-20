@@ -84,6 +84,10 @@ export const validateRuleShape = (rule: {
   }
   if (rule.type === "REGEX") {
     if (!rule.pattern?.trim()) return "REGEX rules require pattern.";
+    if (rule.pattern.length > 512) return "REGEX rule pattern must be 512 characters or fewer.";
+    if (/\([^)]*[+*][^)]*\)[+*?]/u.test(rule.pattern)) {
+      return "REGEX rule pattern contains nested quantifiers that may cause catastrophic backtracking.";
+    }
     try {
       new RegExp(rule.pattern);
     } catch {

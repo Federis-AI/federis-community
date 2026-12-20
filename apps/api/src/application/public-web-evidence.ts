@@ -60,12 +60,13 @@ export const gatherPublicWebEvidence = async (input: {
       skippedReason: "Web search is restricted to PUBLIC-classified requests to prevent context leakage."
     };
   }
-  const query = (
-    input.intent?.source === "llm" && !input.hasPriorConversation ? input.intent.standaloneQuery : input.currentTurn
-  )
-    .replace(/[?.!]+$/u, "")
-    .trim()
-    .slice(0, 120);
+  const rawQuery =
+    input.intent?.source === "llm" && !input.hasPriorConversation ? input.intent.standaloneQuery : input.currentTurn;
+  let qEnd = rawQuery.length;
+  while (qEnd > 0 && (rawQuery[qEnd - 1] === "?" || rawQuery[qEnd - 1] === "." || rawQuery[qEnd - 1] === "!")) {
+    qEnd -= 1;
+  }
+  const query = rawQuery.slice(0, qEnd).trim().slice(0, 120);
   try {
     const outcome = await input.provider.searchPublicWeb({ query, limit: 5, ...(input.region ? { region: input.region } : {}) });
     return {

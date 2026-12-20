@@ -186,12 +186,17 @@ export type DeployBaseModelInput = {
 // '-'", confirmed live. Collapses any run of invalid characters to a
 // single hyphen and trims leading/trailing hyphens so the result is valid
 // standalone, regardless of what prefix it's concatenated onto.
-export const slug = (id: string): string =>
-  id
+export const slug = (id: string): string => {
+  const collapsed = id
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/-+/g, "-");
+  let start = 0;
+  while (start < collapsed.length && collapsed.charCodeAt(start) === 45) start += 1;
+  let end = collapsed.length;
+  while (end > start && collapsed.charCodeAt(end - 1) === 45) end -= 1;
+  return collapsed.slice(start, end);
+};
 
 // Shared with the vLLM `--max-loras` flag below — withLoraModuleAttached's
 // eviction logic needs the exact same number, so it never registers more

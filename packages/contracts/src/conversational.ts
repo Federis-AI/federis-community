@@ -39,8 +39,8 @@ const CONVERSATIONAL_PATTERNS = [
 // callers that pass a bare, unwrapped message (e.g. a direct API caller)
 // are unaffected: no "[user]" tag means the whole message is used as-is.
 export const extractLatestUserTurn = (message: string): string => {
-  const match = message.match(/[\s\S]*\[user\]\s*([\s\S]*)$/u);
-  return (match?.[1] ?? message).trim();
+  const idx = message.lastIndexOf("[user]");
+  return (idx === -1 ? message : message.slice(idx + 6)).trim();
 };
 
 export const isConversationalMessage = (message: string): boolean => {

@@ -239,7 +239,9 @@ export const readTritonTextOutput = (payload: unknown): string | undefined => {
  * doc comment describes for vLLM).
  */
 export const resolveTritonInferUrl = (endpointUrlOrBaseUrl: string, modelName: string): string => {
-  const trimmed = endpointUrlOrBaseUrl.replace(/\/+$/, "");
+  let end = endpointUrlOrBaseUrl.length;
+  while (end > 0 && endpointUrlOrBaseUrl.charCodeAt(end - 1) === 47) end -= 1;
+  const trimmed = endpointUrlOrBaseUrl.slice(0, end);
   if (trimmed.endsWith("/infer")) {
     return trimmed; // already a complete infer URL — don't double-append
   }

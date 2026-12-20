@@ -5,12 +5,21 @@ import type { HfDiscoveryOptions } from "./capability-discovery.js";
  * tokenizer_config.json's chat_template. Undefined when it can't be read
  * (egress denied, offline, gated) — callers treat that as unknown.
  */
+const HF_REPO_ID = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?$/;
+
+const encodeHfRepoPath = (sourceModelId: string): string | undefined => {
+  if (!HF_REPO_ID.test(sourceModelId) || sourceModelId.includes("..")) return undefined;
+  return sourceModelId.split("/").map(encodeURIComponent).join("/");
+};
+
 export const hfChatTemplate = async (
   sourceModelId: string,
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<string | undefined> => {
+  const safeRepoPath = encodeHfRepoPath(sourceModelId);
+  if (!safeRepoPath) return undefined;
   const read = async (file: string): Promise<string | undefined> => {
-    const url = `https://huggingface.co/${sourceModelId}/resolve/main/${file}`;
+    const url = `https://huggingface.co/${safeRepoPath}/resolve/main/${encodeURIComponent(file)}`;
     if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return undefined;
     try {
       const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });

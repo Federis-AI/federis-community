@@ -86,8 +86,8 @@ export class InputSanitizer {
   static sanitizeXSS(input: string): string {
     // Remove script tags and event handlers
     const xssPatterns = [
-      /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
-      /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
+      /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,
+      /<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi,
       /on\w+\s*=\s*["'][^"']*["']/gi, // event handlers
       /javascript:/gi,
       /<embed\b[^>]*>/gi,
@@ -95,9 +95,13 @@ export class InputSanitizer {
     ];
 
     let sanitized = input;
-    for (const pattern of xssPatterns) {
-      sanitized = sanitized.replace(pattern, '');
-    }
+    let previous: string;
+    do {
+      previous = sanitized;
+      for (const pattern of xssPatterns) {
+        sanitized = sanitized.replace(pattern, '');
+      }
+    } while (sanitized !== previous);
 
     // Encode HTML entities
     sanitized = sanitized

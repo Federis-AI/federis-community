@@ -203,14 +203,14 @@ const LANGUAGE_NAME_ALIASES: Array<[RegExp, string]> = [
 // "answer/reply/respond/write/explain/tell/translate ... in <lang>",
 // "in <lang> please", "<lang> mein/me batao", "<lang> में".
 const EXPLICIT_REQUEST_PATTERNS = [
-  /\b(answer|reply|respond|write|explain|tell|translate|say|speak|talk|summari[sz]e|describe)\b[^.?!\n]{0,40}\b(in|into)\s+([a-z]+)/iu,
-  /\bin\s+([a-z]+)\s+(please|pls|only)\b/iu,
-  /\b([a-z]+)\s+(mein|me|mai)\s+(batao|bataiye|bolo|likho|samjhao|jawab|reply)/iu,
-  /([^\s]+)\s+में\s*(बताओ|बताइए|बताएं|लिखो|लिखिए|जवाब|समझाओ|समझाइए|उत्तर)?/u
+  /\b(answer|reply|respond|write|explain|tell|translate|say|speak|talk|summari[sz]e|describe)\b[^.?!\n]{0,40}\b(in|into)\s{1,4}([a-z]{1,64})/iu,
+  /\bin\s{1,4}([a-z]{1,64})\s{1,4}(please|pls|only)\b/iu,
+  /\b([a-z]{1,64})\s{1,4}(mein|me|mai)\s{1,4}(batao|bataiye|bolo|likho|samjhao|jawab|reply)/iu,
+  /([^\s]{1,64})\s{1,4}में\s{0,4}(बताओ|बताइए|बताएं|लिखो|लिखिए|जवाब|समझाओ|समझाइए|उत्तर)?/u
 ];
 
 const explicitRequestedLanguage = (text: string): string | undefined => {
-  const lower = text.toLowerCase();
+  const lower = text.slice(0, 2000).toLowerCase();
   for (const pattern of EXPLICIT_REQUEST_PATTERNS) {
     const match = lower.match(pattern);
     if (!match) continue;

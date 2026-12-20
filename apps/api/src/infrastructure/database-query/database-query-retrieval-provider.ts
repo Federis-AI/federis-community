@@ -96,7 +96,7 @@ export const formatQueryResult = (input: {
   ];
   if (input.rows.length > 0) {
     const columns = [...new Set(input.rows.flatMap((row) => Object.keys(row)))];
-    const escape = (text: string) => text.replace(/\|/gu, "\\|").replace(/\s+/gu, " ");
+    const escape = (text: string) => text.replace(/\\/gu, "\\\\").replace(/\|/gu, "\\|").replace(/\s+/gu, " ");
     lines.push("", `| ${columns.map(escape).join(" | ")} |`, `| ${columns.map(() => "---").join(" | ")} |`);
     let length = lines.join("\n").length;
     let shown = 0;

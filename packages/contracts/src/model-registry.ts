@@ -11,7 +11,10 @@ import { ApprovedModelRuntimeTargetSchema } from "./basic-schemas.js";
  */
 export const normalizeCatalogModelId = (id: string, options: { typing?: boolean } = {}): string => {
   const hyphenated = id.replace(/[^A-Za-z0-9]+/gu, "-").replace(/^-+/u, "");
-  return options.typing ? hyphenated : hyphenated.replace(/-+$/u, "");
+  if (options.typing) return hyphenated;
+  let end = hyphenated.length;
+  while (end > 0 && hyphenated.charCodeAt(end - 1) === 45) end -= 1;
+  return hyphenated.slice(0, end);
 };
 
 // Model Registry: lets an admin register which models exist and what each

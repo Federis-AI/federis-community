@@ -39,8 +39,18 @@ export class OllamaDeploymentError extends Error {
 }
 
 /** Ollama's base address from any of its URLs: `…/`, `…/v1`, `…/v1/chat/completions`, `…/api/…`. */
-export const ollamaBaseUrl = (url: string): string =>
-  url.trim().replace(/\/+$/u, "").replace(/\/(v1|api)(\/.*)?$/u, "");
+export const ollamaBaseUrl = (url: string): string => {
+  let trimmed = url.trim();
+  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  for (const marker of ["/v1/", "/api/"]) {
+    const idx = trimmed.indexOf(marker);
+    if (idx !== -1) return trimmed.slice(0, idx);
+  }
+  if (trimmed.endsWith("/v1") || trimmed.endsWith("/api")) {
+    return trimmed.slice(0, -3);
+  }
+  return trimmed;
+};
 
 /** Serve `model` under `servedAs` too, with its context length. */
 const serveAs = async (
