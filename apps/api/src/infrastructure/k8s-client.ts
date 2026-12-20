@@ -156,6 +156,13 @@ export class K8sClient {
     // Build a shared https agent with TLS configuration
     const agentOptions: { rejectUnauthorized?: boolean; ca?: string } = {};
     if (resolvedSkipTls) {
+      // Only a kubeconfig's insecure-skip-tls-verify reaches here (kind/k3s
+      // dev clusters). Never silently in production.
+      if (process.env.NODE_ENV === "production" && process.env.FEDERIS_K8S_ALLOW_INSECURE_TLS !== "true") {
+        throw new Error(
+          "Refusing to skip Kubernetes API TLS verification in production. Provide the cluster CA, or set FEDERIS_K8S_ALLOW_INSECURE_TLS=true to override."
+        );
+      }
       agentOptions.rejectUnauthorized = false;
     } else if (resolvedCaCert) {
       agentOptions.ca = resolvedCaCert;

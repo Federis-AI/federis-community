@@ -1,5 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { extname, relative, resolve, sep } from "node:path";
+
+import { safeJoin } from "./safe-input.js";
 
 import {
   GetObjectCommand,
@@ -70,18 +72,12 @@ export class LocalDirectoryNotAllowedError extends Error {
   }
 }
 
-const isUnderAllowedRoot = (absolutePath: string, allowedRoots: string[]): boolean =>
-  allowedRoots.some((root) => {
-    const normalizedRoot = resolve(root);
-    return absolutePath === normalizedRoot || absolutePath.startsWith(normalizedRoot + sep);
-  });
-
 const assertLocalPathAllowed = (path: string, allowedRoots: string[]): string => {
   const absolutePath = resolve(path);
-  if (allowedRoots.length === 0 || !isUnderAllowedRoot(absolutePath, allowedRoots)) {
-    throw new LocalDirectoryNotAllowedError(path);
-  }
-  return absolutePath;
+  const root = allowedRoots.map((r) => resolve(r)).find((r) => absolutePath === r || absolutePath.startsWith(r + sep));
+  if (!root) throw new LocalDirectoryNotAllowedError(path);
+  // Re-derive the path from the matched root so it is provably contained.
+  return safeJoin(root, relative(root, absolutePath));
 };
 
 const listSupportedFiles = async (directory: string): Promise<string[]> => {
