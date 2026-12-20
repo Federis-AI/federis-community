@@ -237,6 +237,12 @@ const ConfigSchema = z
       .positive()
       .default(60_000),
     FEDERIS_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    // Per-IP budget (per FEDERIS_RATE_LIMIT_WINDOW_MS) for the management
+    // API (/api/* outside the query lane): admin, quota, guardrails, keys.
+    // Far above the query lane's, because the admin console fans out many
+    // small requests per page, but finite so a stolen token or a script
+    // cannot hammer these routes unthrottled.
+    FEDERIS_MANAGEMENT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(600),
     // Optional — when set, the rate limiter's counters live in Redis and are
     // shared across every replica of this service. Unset falls back to a
     // per-process in-memory store (correct for exactly one replica; with

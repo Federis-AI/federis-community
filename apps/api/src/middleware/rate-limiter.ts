@@ -450,6 +450,9 @@ export const RATE_LIMIT_KEYS = {
    * route, so a client's usage of one route doesn't eat into another's
    * budget. Matches the check previously inlined in app.ts's onRequest hook. */
   ipRoute: (ip: string, url: string): string => `ip-route:${ip}:${url}`,
+  /** The management API (/api/* outside the query lane) — one shared bucket
+   * per IP, since a console page fans out across many routes. */
+  ipManagement: (ip: string): string => `ip-mgmt:${ip}`,
   /** The legacy per-user RPM override (`user.rateLimit`) — scoped per user
    * *and* route. Matches the check previously inlined in app.ts's
    * preHandler hook. */

@@ -298,4 +298,25 @@ describe("Rate-limit lanes use the routed path", () => {
       await app.close();
     }
   });
+
+  it("throttles the management API (/api/admin/*) per IP", async () => {
+    const app = createApp({
+      config: keycloakConfig({
+        FEDERIS_AUTH_MODE: "disabled",
+        FEDERIS_ALLOW_LOCAL_AUTH_BYPASS: true,
+        FEDERIS_MANAGEMENT_RATE_LIMIT_MAX: 3
+      })
+    });
+    try {
+      const statuses: number[] = [];
+      for (let n = 1; n <= 6; n += 1) {
+        const response = await app.inject({ method: "GET", url: "/api/admin/users" });
+        statuses.push(response.statusCode);
+      }
+      expect(statuses.slice(0, 3)).not.toContain(429);
+      expect(statuses.slice(3)).toEqual([429, 429, 429]);
+    } finally {
+      await app.close();
+    }
+  });
 });
