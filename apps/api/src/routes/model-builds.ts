@@ -105,8 +105,15 @@ import { startPostDeploymentAssessment } from "./model-assessment-start.js";
  * Shared by the host-memory estimate below and the GPU VRAM capability
  * check (gpu-capability.ts) so both read the same signal the same way.
  */
+const HF_REPO_ID = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?$/;
+
+const encodeHfRepoPath = (sourceModelId: string): string | undefined => {
+  if (!HF_REPO_ID.test(sourceModelId) || sourceModelId.includes("..")) return undefined;
+  return sourceModelId.split("/").map(encodeURIComponent).join("/");
+};
+
 export const parseParamsBillion = (sourceModelId: string): number | undefined => {
-  const match = /(\d+(?:\.\d+)?)\s*[Bb](?:illion)?(?:[-_]|$)/u.exec(sourceModelId);
+  const match = /(\d{1,6}(?:\.\d{1,4})?)\s{0,4}[Bb](?:illion)?(?:[-_]|$)/u.exec(sourceModelId.slice(0, 256));
   return match?.[1] ? parseFloat(match[1]) : undefined;
 };
 
@@ -164,14 +171,14 @@ export const estimateMemoryGiBFromModelId = (
   // decoded images and the processor — pass 1 there.
   multimodalOverheadGiB = 4
 ): number => {
-  const match = /(\d+(?:\.\d+)?)\s*[Bb](?:illion)?(?:[-_]|$)/u.exec(sourceModelId);
+  const params = parseParamsBillion(sourceModelId);
   // A vision encoder (the image/video tower bolted onto the language model)
   // adds real memory overhead beyond the text-only estimate below — this is
   // a fixed headroom bump, not a per-model measurement, same conservative
   // spirit as the unknown-size fallbacks this function already uses.
   const visionOverheadGiB = inputModalities?.includes("image") || inputModalities?.includes("video") ? multimodalOverheadGiB : 0;
   const overheadGiB = 4 + visionOverheadGiB;
-  if (!match?.[1]) {
+  if (params === undefined) {
     // Unknown size — an embedding/pooling model's repo id (e.g.
     // "BAAI/bge-m3") almost never encodes a parameter count the way a chat
     // model's does, and these architectures are consistently small
@@ -189,7 +196,7 @@ export const estimateMemoryGiBFromModelId = (
     // rather than risk under-provisioning a model we can't estimate.
     return Math.max(16, tensorParallelSize * 16) + visionOverheadGiB;
   }
-  const paramsBillion = parseFloat(match[1]);
+  const paramsBillion = params;
   const bytesPerParam = quantization ? 1 : 2;
   const weightsGiB = paramsBillion * bytesPerParam;
   const perShardGiB = weightsGiB / Math.max(1, tensorParallelSize);
@@ -232,7 +239,9 @@ export const hfDefaultWeights = async (
   scope: "components" | "root",
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<{ gib: number; format: "safetensors" | "bin" } | undefined> => {
-  const url = `https://huggingface.co/api/models/${sourceModelId}/tree/main?recursive=true`;
+  const safeRepoPath = encodeHfRepoPath(sourceModelId);
+  if (!safeRepoPath) return undefined;
+  const url = `https://huggingface.co/api/models/${safeRepoPath}/tree/main?recursive=true`;
   if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return undefined;
   try {
     const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });
@@ -341,7 +350,9 @@ export const isGgufRepo = async (
   options: Pick<HfDiscoveryOptions, "fetcher" | "egressPolicyEngine" | "timeoutMs"> = {}
 ): Promise<boolean> => {
   if (/gguf/iu.test(sourceModelId)) return true;
-  const url = `https://huggingface.co/api/models/${sourceModelId}/tree/main?recursive=true`;
+  const safeRepoPath = encodeHfRepoPath(sourceModelId);
+  if (!safeRepoPath) return false;
+  const url = `https://huggingface.co/api/models/${safeRepoPath}/tree/main?recursive=true`;
   if (options.egressPolicyEngine && !options.egressPolicyEngine.check(url).allowed) return false;
   try {
     const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 8_000) });

@@ -57,9 +57,13 @@ const anchorsOf = (path) => {
     for (const match of text.matchAll(/<[^>]+\s(?:id|name)="([^"]+)"/g)) anchors.add(match[1].toLowerCase());
     const heading = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(text);
     if (!heading) continue;
-    const slug = heading[1]
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
+    let plainHeading = heading[1].replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+    let prevHeading;
+    do {
+      prevHeading = plainHeading;
+      plainHeading = plainHeading.replace(/<[^>]+>/g, "");
+    } while (plainHeading !== prevHeading);
+    const slug = plainHeading
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
       .replace(/ /g, "-");

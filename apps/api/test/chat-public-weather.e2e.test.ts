@@ -287,9 +287,10 @@ describe("Federis public utility chat grounding", () => {
       expect(exchange.userMessage.classification).toBe("PUBLIC");
       expect(exchange.assistantMessage.governance?.finalStatus).toBe("ANSWERED");
       expect(
-        fetcher.mock.calls.some(([input]) =>
-          String(input).includes("open-meteo.com")
-        )
+        fetcher.mock.calls.some(([input]) => {
+          const host = new URL(String(input)).hostname;
+          return host === "open-meteo.com" || host.endsWith(".open-meteo.com");
+        })
       ).toBe(false);
     } finally {
       await app.close();

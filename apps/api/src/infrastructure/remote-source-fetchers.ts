@@ -1,5 +1,5 @@
 import { readFile, readdir, stat } from "node:fs/promises";
-import { extname, join, resolve, sep } from "node:path";
+import { extname, resolve, sep } from "node:path";
 
 import {
   GetObjectCommand,
@@ -127,7 +127,11 @@ export const fetchFromLocalDirectory = async (
   }
   const parts = await Promise.all(
     fileNames.map(async (fileName) => {
-      const bytes = await readFile(join(absolutePath, fileName));
+      const filePath = resolve(absolutePath, fileName);
+      if (!filePath.startsWith(absolutePath + sep)) {
+        throw new LocalDirectoryNotAllowedError(filePath);
+      }
+      const bytes = await readFile(filePath);
       const extracted = await extractDocumentText(fileName, bytes);
       return { fileName, text: extracted.text };
     })
@@ -333,11 +337,18 @@ export class InvalidConnectionUriError extends Error {
 
 /** Parses "s3://bucket/prefix" into { bucket, prefix }. */
 export const parseS3Uri = (uri: string): { bucket: string; prefix?: string } => {
-  const match = /^s3:\/\/([^/]+)\/?(.*)$/.exec(uri.trim());
-  if (!match || !match[1]) {
+  const trimmed = uri.trim();
+  if (!trimmed.startsWith("s3://")) {
     throw new InvalidConnectionUriError("s3", uri);
   }
-  return { bucket: match[1], ...(match[2] ? { prefix: match[2] } : {}) };
+  const rest = trimmed.slice(5);
+  const slashIdx = rest.indexOf("/");
+  const bucket = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
+  const prefix = slashIdx === -1 ? "" : rest.slice(slashIdx + 1);
+  if (!bucket) {
+    throw new InvalidConnectionUriError("s3", uri);
+  }
+  return { bucket, ...(prefix ? { prefix } : {}) };
 };
 
 /** Parses "sftp://[user@]host[:port]/path" into { username?, host, port?, remotePath }. */
