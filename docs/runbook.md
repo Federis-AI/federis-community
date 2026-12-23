@@ -146,9 +146,6 @@ Control-plane API (`apps/api`):
 - `FEDERIS_INFERENCE_FABRIC_MODE`
 - `FEDERIS_INFERENCE_GATEWAY_URL`
 - `FEDERIS_INFERENCE_GATEWAY_TIMEOUT_MS`
-- `FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX` (default 120 per minute per IP and probe, counted separately on each gateway replica)
-
-For Kubernetes API access, use the certificate authority from the service account, kubeconfig, or GPU site configuration. The client requires certificate verification. For connector checks and Ollama or external provider registration, configure the final HTTP endpoint directly because those requests reject redirects.
 - `FEDERIS_INFERENCE_GATEWAY_CATALOG_RELOAD_URL`
 - `FEDERIS_MODEL_GOVERNANCE_MODE`
 - `FEDERIS_MLFLOW_URL`
@@ -160,8 +157,11 @@ For Kubernetes API access, use the certificate authority from the service accoun
 - `FEDERIS_OBSERVABILITY_METRICS_UI_URL`
 - `VITE_FEDERIS_API_BASE_URL` (admin and chat consoles)
 
+For Kubernetes API access, use the certificate authority from the service account, kubeconfig, or GPU site configuration. The client requires certificate verification. For connector checks and Ollama or external provider registration, configure the final HTTP endpoint directly because those requests reject redirects.
+
 Inference gateway (`apps/inference-gateway`):
 
+- `FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX` (default 120 per minute per IP and probe, counted separately on each gateway replica)
 - `FEDERIS_INFERENCE_GATEWAY_ROLE`
 - `FEDERIS_INFERENCE_QUEUE_MODE`
 - `FEDERIS_INFERENCE_QUEUE_REDIS_URL`

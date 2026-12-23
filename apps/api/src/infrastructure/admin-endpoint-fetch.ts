@@ -48,5 +48,5 @@ export const fetchAdminEndpoint = async (
   // The socket does not use DNS lookup for a literal address.
   if (blockedNames.has(hostname) || isBlockedAddress(hostname)) throw blockedTarget();
   const options = { ...init, redirect: "error" as const, dispatcher };
-  return fetcher(url, options);
+  return fetcher(typeof input === "string" ? url.href : url, options);
 };
