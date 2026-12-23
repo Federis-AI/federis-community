@@ -5,6 +5,7 @@ import type { RequestOptions } from "node:https";
 
 import type { ApiConfig } from "./config.js";
 import { isPrivateNetworkUrl, parsePrivateHostSuffixes } from "./config.js";
+import { adminEndpointLookup, type AdminEndpointRequestInit } from "./admin-endpoint-fetch.js";
 
 type NodeRequestOptions = RequestOptions;
 type TransportRequestHandle = {
@@ -139,7 +140,7 @@ export const buildIntegrationFetcher = (
     );
   }
 
-  return async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+  return async (input: RequestInfo | URL, init: AdminEndpointRequestInit = {}): Promise<Response> => {
     if (requiresPrivateEgress) {
       const rawUrl =
         input instanceof URL
@@ -194,6 +195,7 @@ export const buildIntegrationFetcher = (
     }
 
     const requestOptions = buildRequestOptions(url, init, config, isInternalMeshHost);
+    if (init[adminEndpointLookup]) requestOptions.lookup = init[adminEndpointLookup];
     const requestImpl = url.protocol === "https:" ? httpsClient : httpClient;
 
     return await new Promise<Response>((resolve, reject) => {

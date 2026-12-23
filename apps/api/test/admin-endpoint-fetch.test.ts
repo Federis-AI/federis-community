@@ -15,4 +15,10 @@ describe("admin HTTP endpoints", () => {
     await expect(fetchAdminEndpoint("http://[fe80::1]/", {}, fetcher)).rejects.toThrow("Link-local");
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+  it("rejects a redirect response from the integration transport", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 302 }));
+    await expect(fetchAdminEndpoint("https://models.example.internal/v1", {}, fetcher)).rejects.toThrow("Redirects are not allowed");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

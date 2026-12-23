@@ -1,5 +1,5 @@
 import { lookup } from "node:dns";
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 
 import { Agent } from "undici";
 
@@ -19,20 +19,24 @@ const isBlockedAddress = (address: string): boolean => {
 
 const blockedTarget = () => new Error("Link-local and cloud metadata addresses are not allowed as HTTP endpoints.");
 
-const dispatcher = new Agent({
-  connect: {
-    lookup(hostname, options, callback) {
-      // Validate the exact DNS answers passed to the socket. Keeping the
-      // original hostname in the URL preserves HTTP Host and TLS validation.
-      lookup(hostname, options, (error, result, family) => {
-        if (error) return callback(error, result, family);
-        const answers = Array.isArray(result) ? result.map(({ address }) => address) : [result];
-        if (answers.some(isBlockedAddress)) return callback(blockedTarget(), "", 0);
-        callback(null, result, family);
-      });
-    }
-  }
-});
+const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  // Validate the DNS answers passed to the socket while preserving the
+  // original hostname for HTTP Host and TLS validation.
+  lookup(hostname, options, (error, result, family) => {
+    if (error) return callback(error, result, family);
+    const answers = Array.isArray(result) ? result.map(({ address }) => address) : [result];
+    if (answers.some(isBlockedAddress)) return callback(blockedTarget(), "", 0);
+    callback(null, result, family);
+  });
+};
+
+const dispatcher = new Agent({ connect: { lookup: guardedLookup } });
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+
+// The integration fetcher can use node:http or node:https for mutual TLS.
+// Carry the same socket policy to that transport as well as to native fetch.
+export const adminEndpointLookup = Symbol("adminEndpointLookup");
+export type AdminEndpointRequestInit = RequestInit & { [adminEndpointLookup]?: LookupFunction };
 
 /** Fetch an operator-configured endpoint without following redirects. */
 export const fetchAdminEndpoint = async (
@@ -47,6 +51,11 @@ export const fetchAdminEndpoint = async (
   const hostname = url.hostname.replace(/^\[|\]$/gu, "").replace(/\.$/u, "").toLowerCase();
   // The socket does not use DNS lookup for a literal address.
   if (blockedNames.has(hostname) || isBlockedAddress(hostname)) throw blockedTarget();
-  const options = { ...init, redirect: "error" as const, dispatcher };
-  return fetcher(typeof input === "string" ? url.href : url, options);
+  const options = { ...init, redirect: "error" as const, dispatcher, [adminEndpointLookup]: guardedLookup };
+  const response = await fetcher(typeof input === "string" ? url.href : url, options);
+  if (redirectStatuses.has(response.status)) {
+    await response.body?.cancel();
+    throw new Error("Configure the final HTTP endpoint directly. Redirects are not allowed.");
+  }
+  return response;
 };
