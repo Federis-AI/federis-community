@@ -133,4 +133,9 @@ describe("GPU site Kubernetes client TLS", () => {
     const client = new K8sClient({ apiServerUrl: url, bearerToken: "site-token", caCert: otherCaCert });
     await expect(client.request("GET", "/api/v1/nodes")).rejects.toThrow();
   });
+
+  it("rejects an explicit request to disable certificate verification", () => {
+    expect(() => new K8sClient({ apiServerUrl: url, bearerToken: "site-token", skipTlsVerify: true }))
+      .toThrow("Kubernetes API TLS verification is required");
+  });
 });

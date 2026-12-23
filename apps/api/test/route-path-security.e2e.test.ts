@@ -279,6 +279,23 @@ describe("Security decisions use the routed path (Keycloak mode)", () => {
 });
 
 describe("Rate-limit lanes use the routed path", () => {
+  it("bounds other registered routes independently of the management lane", async () => {
+    const app = createApp({
+      config: keycloakConfig({
+        FEDERIS_AUTH_MODE: "disabled",
+        FEDERIS_ALLOW_LOCAL_AUTH_BYPASS: true,
+        FEDERIS_MANAGEMENT_RATE_LIMIT_MAX: 1
+      })
+    });
+    try {
+      expect((await app.inject({ url: "/health/live" })).statusCode).toBe(200);
+      expect((await app.inject({ url: "/health/live?probe=2" })).statusCode).toBe(429);
+      expect((await app.inject({ url: "/api/admin/users" })).statusCode).not.toBe(429);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("counts /api/query?n=1..5 against one lane", async () => {
     const app = createApp({
       config: keycloakConfig({

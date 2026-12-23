@@ -124,7 +124,7 @@ Control-plane API (`apps/api`):
 - `FEDERIS_API_PORT`
 - `FEDERIS_RATE_LIMIT_WINDOW_MS`
 - `FEDERIS_RATE_LIMIT_MAX`
-- `FEDERIS_MANAGEMENT_RATE_LIMIT_MAX` (per-IP budget for `/api/*` management routes, default 600)
+- `FEDERIS_MANAGEMENT_RATE_LIMIT_MAX` (default 600 per window and per IP, shared across management routes and applied separately per route to non-query paths outside `/api/*`)
 - `FEDERIS_ALLOWED_ORIGINS`
 - `FEDERIS_ENABLE_DEMO_FAILURES`
 - `FEDERIS_REQUIRE_SECURE_BOOTSTRAP`
@@ -146,6 +146,9 @@ Control-plane API (`apps/api`):
 - `FEDERIS_INFERENCE_FABRIC_MODE`
 - `FEDERIS_INFERENCE_GATEWAY_URL`
 - `FEDERIS_INFERENCE_GATEWAY_TIMEOUT_MS`
+- `FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX` (default 120 per minute per IP and probe, counted separately on each gateway replica)
+
+For Kubernetes API access, use the certificate authority from the service account, kubeconfig, or GPU site configuration. The client requires certificate verification. For connector checks and Ollama or external provider registration, configure the final HTTP endpoint directly because those requests reject redirects.
 - `FEDERIS_INFERENCE_GATEWAY_CATALOG_RELOAD_URL`
 - `FEDERIS_MODEL_GOVERNANCE_MODE`
 - `FEDERIS_MLFLOW_URL`

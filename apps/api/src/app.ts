@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
 import Fastify from "fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { routePathOf } from "./middleware/route-path.js";
@@ -1081,6 +1082,16 @@ export const createApp = (options?: {
 
   app.register(cors, {
     origin: buildCorsOriginResolver(config.FEDERIS_ALLOWED_ORIGINS)
+  });
+
+  // Keep the shared query and management budgets below. Give the remaining
+  // registered routes (including internal catalog reads) their own budgets.
+  app.register(rateLimit, {
+    max: config.FEDERIS_MANAGEMENT_RATE_LIMIT_MAX,
+    timeWindow: config.FEDERIS_RATE_LIMIT_WINDOW_MS,
+    allowList: (request) =>
+      routePathOf(request).startsWith("/api/") || isFederisQueryRoute(request.method, routePathOf(request)),
+    keyGenerator: (request) => `${routePathOf(request)}:${request.ip}`
   });
 
   app.addHook("onRequest", async (request, reply) => {
