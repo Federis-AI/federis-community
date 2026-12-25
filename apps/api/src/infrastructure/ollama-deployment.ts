@@ -16,7 +16,7 @@
 // Previously an Ollama deploy recorded `http://localhost:11434` (no /v1 —
 // every chat call 404'd) as "SUCCEEDED" without touching Ollama at all.
 
-import { blockedInternalTarget } from "./internal-target-guard.js";
+import { fetchAdminEndpoint } from "./admin-endpoint-fetch.js";
 
 export type OllamaCapabilities = {
   /** Ollama's own list, e.g. ["completion", "vision", "tools"] or ["embedding"]. */
@@ -63,7 +63,7 @@ const serveAs = async (
   fetcher: typeof fetch
 ): Promise<{ ok: boolean; detail?: string }> => {
   if (!servedAs || servedAs === model) return { ok: true };
-  const response = await fetcher(`${base}/api/create`, {
+  const response = await fetchAdminEndpoint(`${base}/api/create`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -73,8 +73,11 @@ const serveAs = async (
       stream: false
     }),
     signal: AbortSignal.timeout(60_000)
-  });
-  if (response.ok) return { ok: true };
+  }, fetcher);
+  if (response.ok) {
+    await response.body?.cancel();
+    return { ok: true };
+  }
   const detail = ((await response.json().catch(() => ({}))) as { error?: string }).error;
   return { ok: false, detail: detail ?? `HTTP ${response.status}` };
 };
@@ -103,15 +106,17 @@ export const registerOllamaEndpoint = async (input: {
 }): Promise<{ endpointUrl: string; capabilities?: OllamaCapabilities; licenseTexts?: string[] }> => {
   const base = ollamaBaseUrl(input.endpointUrl);
   if (input.egressPolicyEngine && !input.egressPolicyEngine.check(base).allowed) return { endpointUrl: `${base}/v1` };
-  if (await blockedInternalTarget(base)) return { endpointUrl: `${base}/v1` };
   try {
-    const response = await (input.fetcher ?? fetch)(`${base}/api/show`, {
+    const response = await fetchAdminEndpoint(`${base}/api/show`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ model: input.model }),
       signal: AbortSignal.timeout(10_000)
-    });
-    if (!response.ok) return { endpointUrl: `${base}/v1` };
+    }, input.fetcher);
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { endpointUrl: `${base}/v1` };
+    }
     const info = (await response.json()) as { capabilities?: unknown; license?: unknown };
     const capabilities = Array.isArray(info.capabilities) ? info.capabilities.filter((c): c is string => typeof c === "string") : [];
     await serveAs(base, input.model, input.servedAs, input.contextLength, input.fetcher ?? fetch).catch(() => undefined);
@@ -145,7 +150,7 @@ export const deployOllamaModel = async (input: {
   }
   const call = async (path: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
     try {
-      return await fetcher(`${base}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      return await fetchAdminEndpoint(`${base}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) }, fetcher);
     } catch (error) {
       throw new OllamaDeploymentError(
         `Ollama is not reachable at ${base} (${error instanceof Error ? error.message : String(error)}). Start it (ollama serve) or set FEDERIS_OLLAMA_URL.`

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import {
   ApprovedModelCatalogSchema,
@@ -101,6 +102,7 @@ const vllmModelUrlMap = z
 
 const GatewayConfigSchema = z
   .object({
+    FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     FEDERIS_INFERENCE_GATEWAY_HOST: z.string().default("0.0.0.0"),
     FEDERIS_INFERENCE_GATEWAY_PORT: z.coerce
       .number()
@@ -1271,7 +1273,16 @@ export const createInferenceGatewayApp = (options?: {
     await queueBackend.close();
   });
 
-  app.get("/health/live", async () => ({
+  // Health and metrics probe handlers inspect queues or upstream state.
+  // Each probe has its own per-source budget and never consumes inference capacity.
+  app.register(rateLimit, {
+    global: false,
+    max: config.FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX,
+    timeWindow: 60_000,
+    keyGenerator: (request) => `${request.routeOptions.url}:${request.ip}`
+  });
+
+  const liveness = async () => ({
     productName: "Federis AI",
     status: "ok",
     service: "inference-gateway",
@@ -1280,9 +1291,9 @@ export const createInferenceGatewayApp = (options?: {
     queueDepth: await queueBackend.getDepth(),
     runtimeMode: config.FEDERIS_INFERENCE_GATEWAY_MODE,
     catalog: catalogSync.status()
-  }));
+  });
 
-  app.get("/health/ready", async (_request, reply) => {
+  const readiness = async (_request: FastifyRequest, reply: FastifyReply) => {
     // Catalog first: a replica that cannot admit requests (uninitialized or
     // past max age) must leave the Service endpoints regardless of upstream
     // health.
@@ -1352,6 +1363,16 @@ export const createInferenceGatewayApp = (options?: {
         } : { enabled: false }
       }
     };
+  };
+
+  // Register after the rate-limit plugin installs its onRoute hook.
+  app.after(() => {
+    app.get("/health/live", { config: { rateLimit: {} } }, liveness);
+    app.get("/health/ready", { config: { rateLimit: {} } }, readiness);
+    app.get("/metrics", { config: { rateLimit: {} }, preHandler: requireGatewayBearer }, async (_request, reply) => {
+      reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
+      return renderMetrics(metrics, queueBackend, prefixCacheRouter, batchOptimizer, catalogSync);
+    });
   });
 
   app.get(
@@ -1398,15 +1419,6 @@ export const createInferenceGatewayApp = (options?: {
         modelCount: nextCatalog.models.length,
         updatedAt: nextCatalog.updatedAt
       };
-    }
-  );
-
-  app.get(
-    "/metrics",
-    { preHandler: requireGatewayBearer },
-    async (_request, reply) => {
-      reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
-      return await renderMetrics(metrics, queueBackend, prefixCacheRouter, batchOptimizer, catalogSync);
     }
   );
 

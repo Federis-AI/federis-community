@@ -12,6 +12,7 @@ const testMrmf = () => ModelMrmfMetadataSchema.parse({ lifecycleState: "ACTIVE" 
 const buildConfig = (
   overrides: Partial<InferenceGatewayConfig>
 ): InferenceGatewayConfig => ({
+  FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX: 120,
   FEDERIS_INFERENCE_GATEWAY_HOST: "127.0.0.1",
   FEDERIS_INFERENCE_GATEWAY_PORT: 8081,
   FEDERIS_INFERENCE_GATEWAY_MODE: "mock",
@@ -57,6 +58,17 @@ describe("Federis AI inference gateway", () => {
   afterEach(async () => {
     vi.unstubAllGlobals();
     await app.close();
+  });
+
+  it("limits repeated probes without sharing a budget across routes or sources", async () => {
+    await app.close();
+    app = createInferenceGatewayApp({ config: buildConfig({ FEDERIS_INFERENCE_GATEWAY_PROBE_RATE_LIMIT_MAX: 1 }) });
+    expect((await app.inject({ url: "/health/live" })).statusCode).toBe(200);
+    const blocked = await app.inject({ url: "/health/live" });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers["retry-after"]).toBeDefined();
+    expect((await app.inject({ url: "/health/live", remoteAddress: "192.0.2.10" })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/health/ready" })).statusCode).not.toBe(429);
   });
 
   it("returns a deterministic grounded response in mock mode", async () => {

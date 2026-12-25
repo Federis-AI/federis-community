@@ -19,8 +19,7 @@ import { MongoClient } from "mongodb";
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 
 import type { DataConnector } from "@federis/contracts";
-
-import { blockedInternalTarget } from "./internal-target-guard.js";
+import { fetchAdminEndpoint } from "./admin-endpoint-fetch.js";
 
 /**
  * Real connectivity checks for the Data Connectors catalog — this used to
@@ -348,13 +347,10 @@ async function checkApiFeed(config: Record<string, unknown>, options: ConnectorN
     return { success: false, message: request.error };
   }
 
-  const internalTarget = await blockedInternalTarget(url.toString());
-  if (internalTarget) return { success: false, message: internalTarget };
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5_000);
   try {
-    const response = await fetch(url, { ...request, signal: controller.signal });
+    const response = await fetchAdminEndpoint(url, { ...request, signal: controller.signal });
     // Only a successful response proves the connector can actually read the
     // feed — a 401 (wrong credentials) or 404 (wrong path) means Sync would
     // fail, so it isn't reported as connected.
