@@ -16,11 +16,10 @@
     "useDefineForClassFields": true,
     "jsx": "react-jsx",
     "types": [],
-    "baseUrl": ".",
     "paths": {
-      "@federis/contracts": ["packages/contracts/src/index.ts"],
-      "@federis/provider-sdk": ["packages/provider-sdk/src/index.ts"],
-      "@federis/test-data": ["packages/test-data/src/index.ts"]
+      "@federis/contracts": ["./packages/contracts/src/index.ts"],
+      "@federis/provider-sdk": ["./packages/provider-sdk/src/index.ts"],
+      "@federis/test-data": ["./packages/test-data/src/index.ts"]
     }
   }
 }
