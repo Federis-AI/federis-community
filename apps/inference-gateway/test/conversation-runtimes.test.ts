@@ -6,7 +6,7 @@ import {
   ModelMrmfMetadataSchema
 } from "@federis/contracts";
 
-import { callAnthropic, callBedrock, callNvidiaNim, callRayServe, callTriton, callVllm, callVllmStream, temperatureFor } from "../src/runtime.js";
+import { callAnthropic, callBedrock, callNvidiaNim, callRayServe, callTriton, callTritonStream, callVllm, callVllmStream, temperatureFor } from "../src/runtime.js";
 
 // Every runtime must receive the same conversation: system prompt (+ the
 // response-language instruction), prior turns as real chat turns, and the
@@ -547,5 +547,57 @@ describe("answer style and sampling per turn type", () => {
     // The caller's Hinglish instruction is used instead of the generic default.
     expect(system).toContain("Reply in Hinglish");
     expect(system).not.toContain("Always reply in the same language");
+  });
+});
+
+// A client that disconnects must free the upstream call, even when the upstream
+// never sends a byte. Without the caller's signal the call would only end at its
+// own timeout (2x the request timeout), holding a model slot for nobody.
+describe("streaming calls stop when the caller aborts", () => {
+  const neverAnswers = () => {
+    const seen: { aborted: boolean } = { aborted: false };
+    const fetcher = ((_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const abort = (): void => {
+          seen.aborted = true;
+          reject(new DOMException("aborted", "AbortError"));
+        };
+        // Like real fetch: an already-aborted signal rejects straight away.
+        if (init?.signal?.aborted) abort();
+        else init?.signal?.addEventListener("abort", abort);
+      })) as unknown as typeof fetch;
+    return { seen, fetcher };
+  };
+
+  it.each([
+    ["vLLM", "vllm", callVllmStream],
+    ["Triton", "triton", callTritonStream]
+  ] as const)("cancels a stalled %s call", async (_label, target, call) => {
+    const { seen, fetcher } = neverAnswers();
+    const controller = new AbortController();
+    const stream = call(request(), model(target), {
+      url: "http://upstream.test/v1",
+      timeoutMs: 60_000,
+      fetcher,
+      signal: controller.signal
+    });
+    const pending = stream.next();
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+    expect(seen.aborted).toBe(true);
+  });
+
+  it("fails immediately when the caller has already aborted", async () => {
+    const { seen, fetcher } = neverAnswers();
+    const controller = new AbortController();
+    controller.abort();
+    const stream = callVllmStream(request(), model("vllm"), {
+      url: "http://upstream.test/v1",
+      timeoutMs: 60_000,
+      fetcher,
+      signal: controller.signal
+    });
+    await expect(stream.next()).rejects.toThrow();
+    expect(seen.aborted).toBe(true);
   });
 });

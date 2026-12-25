@@ -108,16 +108,20 @@ export const registerFailClosedHandler = (app: FastifyInstance): void => {
 
     // Auto-create incident for unexpected errors
     try {
-      void app.platform?.auditVault?.append({
-        id: `err_${randomUUID()}`,
-        requestId,
-        traceId: requestId,
-        sequence: 0,
-        type: "request_received",
-        actorUserId: "system",
-        occurredAt: new Date().toISOString(),
-        summary: `[FEDERIS-5000] Unhandled exception: ${sanitiseForClient(error.message)}`,
-        detail: { internalRef: requestId, url: request.url, method: request.method }
+      void Promise.resolve(
+        app.platform?.auditVault?.append({
+          id: `err_${randomUUID()}`,
+          requestId,
+          traceId: requestId,
+          sequence: 0,
+          type: "request_received",
+          actorUserId: "system",
+          occurredAt: new Date().toISOString(),
+          summary: `[FEDERIS-5000] Unhandled exception: ${sanitiseForClient(error.message)}`,
+          detail: { internalRef: requestId, url: request.url, method: request.method }
+        })
+      ).catch((auditErr: unknown) => {
+        app.log.error({ err: auditErr, requestId }, "Failed to audit unhandled error");
       });
     } catch { /* audit is best-effort here to avoid infinite loop */ }
 

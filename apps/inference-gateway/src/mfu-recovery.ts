@@ -139,7 +139,8 @@ export class MfuRecoveryController {
   private readonly events: PreemptionEvent[] = [];
   private readonly warmStandbyPool: Set<string> = new Set();
   private readonly activeRecoveries = new Map<string, PreemptionEvent>();
-  private samplingTimer: ReturnType<typeof setInterval> | null = null;
+  private samplingTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
 
   constructor(
     private readonly metricsProvider: MfuMetricsProvider,
@@ -152,14 +153,25 @@ export class MfuRecoveryController {
 
   start(): void {
     if (this.samplingTimer) return;
-    this.samplingTimer = setInterval(() => {
-      this.sampleAll().catch(() => {});
-    }, this.config.samplingIntervalMs);
+    this.stopped = false;
+    const scheduleNext = () => {
+      if (this.stopped) return;
+      this.samplingTimer = setTimeout(() => {
+        this.sampleAll()
+          .catch(() => {})
+          .finally(() => {
+            if (!this.stopped) scheduleNext();
+          });
+      }, this.config.samplingIntervalMs);
+      this.samplingTimer.unref();
+    };
+    scheduleNext();
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.samplingTimer) {
-      clearInterval(this.samplingTimer);
+      clearTimeout(this.samplingTimer);
       this.samplingTimer = null;
     }
   }

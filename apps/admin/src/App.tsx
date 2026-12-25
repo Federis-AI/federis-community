@@ -545,20 +545,6 @@ export const App = () => {
       });
   }, []);
 
-  // Cleanup any stringified "undefined", "null", or malformed non-JWT custom tokens in localStorage on load
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const customToken = localStorage.getItem("federis.admin.custom_bearer_token");
-      if (
-        customToken === "undefined" ||
-        customToken === "null" ||
-        customToken === "" ||
-        (customToken && customToken.split(".").length !== 3)
-      ) {
-        localStorage.removeItem("federis.admin.custom_bearer_token");
-      }
-    }
-  }, []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 

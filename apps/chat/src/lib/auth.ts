@@ -112,13 +112,22 @@ const parseClaims = (token: string): KeycloakClaims => {
     throw new Error("Malformed access token.");
   }
 
-  return JSON.parse(
-    atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-  ) as KeycloakClaims;
+  const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes)) as KeycloakClaims;
 };
 
+// Keycloak tokens (access, ID, refresh) live in memory only, so a script that
+// runs on this origin cannot read them out of browser storage. A reload signs
+// in again through Keycloak's own session. Local-demo sessions carry no real
+// credentials and are still kept per tab.
 const persistSession = (session: AuthSession): AuthSession => {
   memorySession = session;
+  if (session.mode === "keycloak") {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    return session;
+  }
   sessionStorage.setItem(
     AUTH_SESSION_KEY,
     JSON.stringify({
@@ -197,7 +206,18 @@ export const restoreAuthSession = (): AuthSession => {
     return memorySession;
   }
 
-  const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+  let raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+  // Tokens stored by an earlier version: drop them instead of restoring them.
+  if (raw) {
+    try {
+      if ((JSON.parse(raw) as { mode?: string }).mode === "keycloak") {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+        raw = null;
+      }
+    } catch {
+      // unreadable: handled by the parse below
+    }
+  }
 
   if (!raw) {
     return {
@@ -398,16 +418,22 @@ const finishKeycloakLogin = async (fetcher: typeof fetch): Promise<AuthSession |
   return session;
 };
 
+let refreshInProgress: Promise<AuthSession | null> | null = null;
+
 export const refreshAuthSession = async (
   fetcher: typeof fetch = fetch
 ): Promise<AuthSession | null> => {
+  if (refreshInProgress) {
+    return refreshInProgress;
+  }
+
   const session = restoreAuthSession();
 
   if (session.status !== "authenticated" || !session.refreshToken) {
     return null;
   }
 
-  return exchangeToken(
+  const promise = exchangeToken(
     new URLSearchParams({
       grant_type: "refresh_token",
       client_id: getAuthConfig().clientId!,
@@ -415,7 +441,14 @@ export const refreshAuthSession = async (
     }),
     fetcher,
     sessionClearCount
-  );
+  ).finally(() => {
+    if (refreshInProgress === promise) {
+      refreshInProgress = null;
+    }
+  });
+
+  refreshInProgress = promise;
+  return promise;
 };
 
 export const ensureFreshAccessToken = async (

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from "react";
-import { isLiveMode, getConfiguredApiBaseUrl } from "../lib/api.js";
+import { isLiveMode, getConfiguredApiBaseUrl, resolveAccessToken } from "../lib/api.js";
 
 const glassCard: React.CSSProperties = {
   background: "rgba(22, 28, 45, 0.6)",
@@ -277,22 +277,7 @@ export function PolicySimulationPage() {
 
       if (isLiveMode()) {
         const baseUrl = getConfiguredApiBaseUrl();
-        const token =
-          (typeof window !== "undefined" &&
-            (localStorage.getItem("federis.admin.custom_bearer_token") ||
-              (() => {
-                try {
-                  const raw = sessionStorage.getItem("federis.admin.auth.session");
-                  if (raw) {
-                    const s = JSON.parse(raw) as { accessToken?: string; expiresAt?: number };
-                    if (s.accessToken && (!s.expiresAt || s.expiresAt > Date.now())) return s.accessToken;
-                  }
-                } catch {
-                  // ignore
-                }
-                return null;
-              })())) ||
-          undefined;
+        const token = resolveAccessToken();
 
         const resp = await fetch(`${baseUrl}/api/admin/policy/simulate`, {
           method: "POST",

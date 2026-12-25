@@ -57,6 +57,13 @@ services:
       FEDERIS_AUDIT_VAULT_ANCHOR_INTERVAL: 1
     ports:
       - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
 
   web:
     build:
@@ -66,9 +73,17 @@ services:
       VITE_FEDERIS_API_BASE_URL: http://localhost:4000
       VITE_FEDERIS_AUTH_MODE: disabled
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "5174:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
 
   chat:
     build:
@@ -78,9 +93,17 @@ services:
       VITE_FEDERIS_API_BASE_URL: http://localhost:4000
       VITE_FEDERIS_AUTH_MODE: disabled
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "5175:5175"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5175/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   federis-postgres:

@@ -86,8 +86,15 @@ describe("sign-out clears the browser session for good", () => {
     expect(store.get(SESSION_KEY)).toBeUndefined();
   });
 
-  it("still keeps a refresh that finishes with no sign-out in between", async () => {
+  it("drops Keycloak tokens an earlier version left in browser storage", () => {
     signedIn(store);
+    expect(restoreAuthSession().status).toBe("anonymous");
+    expect(store.get(SESSION_KEY)).toBeUndefined();
+  });
+
+  it("still keeps a refresh that finishes with no sign-out in between", async () => {
+    // A local-demo session: Keycloak tokens are never written to storage.
+    signedIn(store, { mode: "disabled" });
     const api = deferredFetch();
     const refreshing = refreshSessionAuthorization(api.fetcher);
     await Promise.resolve();

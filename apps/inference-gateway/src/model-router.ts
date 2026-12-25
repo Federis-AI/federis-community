@@ -115,23 +115,36 @@ export class IntelligentModelRouter {
     };
   }
 
-  private async getHealthStates(instances: ModelInstance[]): Promise<InstanceHealth[]> {
-    const results: InstanceHealth[] = [];
+  private inFlightHealthChecks = new Map<string, Promise<InstanceHealth>>();
 
-    for (const instance of instances) {
+  private async getHealthStates(instances: ModelInstance[]): Promise<InstanceHealth[]> {
+    const tasks = instances.map(async (instance): Promise<InstanceHealth> => {
       const cached = this.healthCache.get(instance.id);
       if (cached && Date.now() - cached.lastCheckedAt < this.healthCacheTtlMs) {
-        results.push(cached);
-        continue;
+        return cached;
       }
 
-      const health = await this.optimizer.checkInstanceHealth(instance.url);
-      health.instanceId = instance.id;
-      health.url = instance.url;
-      this.healthCache.set(instance.id, health);
-      results.push(health);
-    }
+      let pending = this.inFlightHealthChecks.get(instance.id);
+      if (!pending) {
+        pending = this.optimizer
+          .checkInstanceHealth(instance.url)
+          .then((health) => {
+            health.instanceId = instance.id;
+            health.url = instance.url;
+            this.healthCache.set(instance.id, health);
+            return health;
+          })
+          .finally(() => {
+            this.inFlightHealthChecks.delete(instance.id);
+          });
+        this.inFlightHealthChecks.set(instance.id, pending);
+      }
+      return pending;
+    });
 
-    return results;
+    const settled = await Promise.allSettled(tasks);
+    return settled
+      .filter((r): r is PromiseFulfilledResult<InstanceHealth> => r.status === "fulfilled")
+      .map((r) => r.value);
   }
 }

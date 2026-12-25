@@ -6,14 +6,16 @@ WORKDIR /workspace
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/admin/package.json apps/admin/package.json
+COPY apps/chat/package.json apps/chat/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/realtime-client/package.json packages/realtime-client/package.json
 COPY packages/test-data/package.json packages/test-data/package.json
 
+RUN NODE_ENV=development pnpm install --frozen-lockfile
+
 COPY . .
 
-RUN NODE_ENV=development pnpm install --no-frozen-lockfile && \
-    NODE_ENV=production pnpm --filter @federis/admin build
+RUN NODE_ENV=production pnpm --filter @federis/admin build
 
 FROM node:22-alpine
 

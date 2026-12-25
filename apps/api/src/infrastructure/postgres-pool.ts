@@ -81,7 +81,11 @@ class TenantSafePool extends Pool {
 export const createPostgresPool = (
   config: PoolConfig & { connectionTimeoutMillis: number }
 ): Pool => {
-  const pool = new TenantSafePool(config);
+  const pool = new TenantSafePool({
+    statement_timeout: 30_000,
+    idleTimeoutMillis: 30_000,
+    ...config
+  });
   // An idle connection the server closed is already out of the pool; without
   // a listener its 'error' event would end the process.
   pool.on("error", (error) => {

@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 
 const root = resolve(process.env.FEDERIS_WEB_DIST_DIR || "/workspace/apps/admin/dist");
 const port = Number(process.env.PORT || 5173);
@@ -16,13 +16,16 @@ const connectOrigins = [
   safeOrigin(process.env.VITE_FEDERIS_API_BASE_URL),
   safeOrigin(process.env.VITE_FEDERIS_KEYCLOAK_ISSUER)
 ].filter(Boolean);
+const enableCloudflareInsights = process.env.FEDERIS_ENABLE_CLOUDFLARE_INSIGHTS === "true";
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' https://static.cloudflareinsights.com",
+  enableCloudflareInsights
+    ? "script-src 'self' https://static.cloudflareinsights.com"
+    : "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' blob: data:",
   "media-src 'self' blob:",
-  `connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com ${connectOrigins.join(" ")}`.trim(),
+  `connect-src 'self' ${enableCloudflareInsights ? "https://cloudflareinsights.com https://static.cloudflareinsights.com " : ""}${connectOrigins.join(" ")}`.trim(),
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'"
@@ -44,28 +47,46 @@ const contentTypes = new Map([
 const runtimeConfigPath = process.env.FEDERIS_WEB_RUNTIME_CONFIG_PATH || "/tmp/runtime-config.js";
 
 function resolveAsset(url = "/") {
-  const pathname = decodeURIComponent(url.split("?")[0] || "/");
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.split("?")[0] || "/");
+  } catch {
+    return { error: 400 };
+  }
 
   if (pathname === "/runtime-config.js" && existsSync(runtimeConfigPath)) {
-    return runtimeConfigPath;
+    return { path: runtimeConfigPath };
   }
 
   const normalized = normalize(pathname).replace(/^(\.\.[/\\])+/, "");
   const requested = resolve(join(root, normalized));
 
-  if (!requested.startsWith(root)) {
-    return null;
+  if (requested !== root && !requested.startsWith(root + sep)) {
+    return { error: 404 };
   }
 
   if (existsSync(requested) && statSync(requested).isFile()) {
-    return requested;
+    return { path: requested };
   }
 
-  return join(root, "index.html");
+  return { path: join(root, "index.html") };
 }
 
 createServer((request, response) => {
-  const assetPath = resolveAsset(request.url);
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.writeHead(405, { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" });
+    response.end("Method not allowed");
+    return;
+  }
+
+  const resolved = resolveAsset(request.url);
+  if (resolved.error === 400) {
+    response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+    response.end("Bad request");
+    return;
+  }
+
+  const assetPath = resolved.path;
 
   if (!assetPath || !existsSync(assetPath)) {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -95,7 +116,7 @@ createServer((request, response) => {
       "x-frame-options": "DENY",
       "permissions-policy": "camera=(), microphone=(self), geolocation=()",
     });
-    response.end(buf);
+    response.end(request.method === "HEAD" ? undefined : buf);
     return;
   }
 
@@ -126,7 +147,19 @@ createServer((request, response) => {
     "permissions-policy": "camera=(), microphone=(self), geolocation=()",
   });
 
-  createReadStream(servedPath).pipe(response);
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+
+  const stream = createReadStream(servedPath);
+  stream.on("error", () => {
+    if (!response.headersSent) {
+      response.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+    }
+    response.end();
+  });
+  stream.pipe(response);
 }).listen(port, "0.0.0.0", () => {
   console.log(`Federis AI admin console listening on 0.0.0.0:${port}`);
 });

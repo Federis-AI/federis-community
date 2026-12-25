@@ -666,7 +666,14 @@ export const createApp = (options?: {
   const artifactObjectStore = buildArtifactObjectStore(chatCapabilityConfig);
 
   const app = Fastify({
-    logger: true
+    logger: {
+      level: process.env.LOG_LEVEL ?? "info",
+      redact: [
+        "req.headers.authorization",
+        "req.headers.cookie",
+        "req.headers['x-api-key']"
+      ]
+    }
   });
 
   // Register fail-closed error handler FIRST — before any routes or hooks
