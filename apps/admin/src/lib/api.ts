@@ -360,14 +360,23 @@ export const setCustomApiUrl = (url: string): string => {
   return persistSafeCustomApiUrl(url);
 };
 
-export const getCustomApiBearerToken = (): string => {
-  if (typeof window === "undefined") return "";
-  return localStorage.getItem("federis.admin.custom_bearer_token") ?? "";
-};
+// A manually supplied bearer token is kept in memory only. It used to be saved
+// in localStorage, where any script on this origin could read it and it stayed
+// until someone removed it; the old entry is deleted when this module loads.
+const LEGACY_CUSTOM_BEARER_TOKEN_KEY = "federis.admin.custom_bearer_token";
+let customApiBearerToken = "";
+if (typeof window !== "undefined") {
+  try {
+    localStorage.removeItem(LEGACY_CUSTOM_BEARER_TOKEN_KEY);
+  } catch {
+    // storage unavailable: nothing to clean up
+  }
+}
+
+export const getCustomApiBearerToken = (): string => customApiBearerToken;
 
 export const setCustomApiBearerToken = (token: string): void => {
-  if (typeof window === "undefined") return;
-  localStorage.setItem("federis.admin.custom_bearer_token", token);
+  customApiBearerToken = token;
 };
 
 export const getApiBaseUrl = (): string => {
@@ -378,9 +387,10 @@ export const getApiBaseUrl = (): string => {
 
 export const getConfiguredApiBaseUrl = (): string => getApiBaseUrl();
 
-// Read the access token from all possible sources — module var, custom override,
-// or sessionStorage (fallback for Keycloak OIDC callback where React state hasn't
-// synced yet but the token is already persisted by completeKeycloakLogin).
+// Read the access token from the possible sources: the explicit value, the
+// token set for this page, then the signed-in session. Keycloak sessions are
+// held in memory only (see auth.ts), so the session is read through
+// restoreAuthSession rather than from browser storage.
 /** The bearer token API calls use now (realtime socket auth). */
 export const currentAccessToken = (): string | undefined => resolveAccessToken();
 
@@ -388,33 +398,22 @@ export const resolveAccessToken = (explicit?: string): string | undefined => {
   if (isUsableBearerToken(explicit)) return explicit;
   if (isUsableBearerToken(activeBearerToken)) return activeBearerToken;
 
-  if (typeof window !== "undefined") {
-    try {
-      const raw = sessionStorage.getItem("federis.admin.auth.session");
-      if (raw) {
-        const session = JSON.parse(raw) as { accessToken?: string; expiresAt?: number };
-        if (
-          isUsableBearerToken(session.accessToken) &&
-          (!session.expiresAt || session.expiresAt > Date.now() + 15_000)
-        ) {
-          return session.accessToken;
-        }
-      }
-    } catch {
-      // ignore
+  try {
+    const session = restoreAuthSession();
+    if (
+      isUsableBearerToken(session.accessToken) &&
+      (!session.expiresAt || session.expiresAt > Date.now() + 15_000)
+    ) {
+      return session.accessToken;
     }
+  } catch {
+    // no usable session
   }
 
-  // Connection-panel bearer overrides are intentionally a last resort. A stale
-  // custom token must not shadow the fresh SSO session token.
-  if (typeof window !== "undefined") {
-    const customToken = localStorage.getItem("federis.admin.custom_bearer_token");
-    if (isUsableBearerToken(customToken ?? undefined)) {
-      return customToken ?? undefined;
-    }
-    if (customToken) {
-      localStorage.removeItem("federis.admin.custom_bearer_token");
-    }
+  // A manually supplied token is a last resort. A stale one must not shadow
+  // the fresh SSO session token.
+  if (isUsableBearerToken(customApiBearerToken)) {
+    return customApiBearerToken;
   }
 
   return undefined;

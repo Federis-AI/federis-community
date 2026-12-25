@@ -171,8 +171,16 @@ const hydrateStoredSession = (session: AuthSession): AuthSession => {
   };
 };
 
+// Keycloak tokens (access, ID, refresh) live in memory only, so a script that
+// runs on this origin cannot read them out of browser storage. A reload signs
+// in again through Keycloak's own session. Local-demo sessions carry no real
+// credentials and are still kept per tab so the login screen survives a reload.
 const persistSession = (session: AuthSession): AuthSession => {
   memorySession = session;
+  if (session.mode === "keycloak") {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    return session;
+  }
   sessionStorage.setItem(
     AUTH_SESSION_KEY,
     JSON.stringify({
@@ -234,11 +242,24 @@ export const isKeycloakAuthConfigured = (): boolean =>
   Boolean(getAuthConfig().issuer) &&
   Boolean(getAuthConfig().clientId);
 
+const isStoredKeycloakSession = (raw: string): boolean => {
+  try {
+    return (JSON.parse(raw) as { mode?: string }).mode === "keycloak";
+  } catch {
+    return false;
+  }
+};
+
 export const restoreAuthSession = (): AuthSession => {
-  const raw =
+  let raw =
     typeof sessionStorage !== "undefined"
       ? sessionStorage.getItem(AUTH_SESSION_KEY)
       : null;
+  // Tokens stored by an earlier version: drop them instead of restoring them.
+  if (raw && isStoredKeycloakSession(raw)) {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    raw = null;
+  }
   if (raw) {
     try {
       const session = JSON.parse(raw) as AuthSession;
