@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 RUN corepack enable
 
@@ -17,7 +17,7 @@ COPY . .
 
 RUN NODE_ENV=production pnpm --filter @federis/admin build
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /workspace/apps/admin
 
