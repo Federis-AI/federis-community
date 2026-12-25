@@ -1304,12 +1304,14 @@ export const createInferenceGatewayApp = (options?: {
     });
   });
 
-  app.addHook("onClose", async () => {
+  // Shutdown cleanup, not a request handler: it runs once when the server closes.
+  async function releaseGatewayResources(): Promise<void> {
     mfuRecovery?.stop();
     catalogSync.stop();
     await workerController?.stop();
     await queueBackend.close();
-  });
+  }
+  app.addHook("onClose", releaseGatewayResources);
 
   // Health and metrics probe handlers inspect queues or upstream state.
   // Each probe has its own per-source budget and never consumes inference capacity.
