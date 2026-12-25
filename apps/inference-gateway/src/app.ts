@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
 
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
@@ -953,7 +954,17 @@ const startWorkers = (options: {
 
   const loops = Array.from({ length: options.concurrency }, async () => {
     while (!stopping) {
-      const job = await options.queueBackend.reserveJob(1);
+      let job: InferenceJob | null = null;
+      try {
+        job = await options.queueBackend.reserveJob(1);
+      } catch (error) {
+        console.error(
+          "[inference-gateway][worker] reserveJob failed:",
+          error instanceof Error ? error.message : error
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        continue;
+      }
       if (!job) {
         continue;
       }
@@ -1193,6 +1204,29 @@ export const createInferenceGatewayApp = (options?: {
     credentials: config.FEDERIS_INFERENCE_GATEWAY_AUTH_MODE === "bearer"
   });
 
+  const isValidBearerToken = (authorizationHeader: string | undefined): boolean => {
+    if (!authorizationHeader) {
+      return false;
+    }
+    const expected = `Bearer ${config.FEDERIS_INFERENCE_GATEWAY_AUTH_TOKEN}`;
+    const actualBuf = Buffer.from(authorizationHeader, "utf8");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    if (actualBuf.length !== expectedBuf.length) {
+      return false;
+    }
+    return timingSafeEqual(actualBuf, expectedBuf);
+  };
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof z.ZodError) {
+      return reply.status(400).send({
+        error: "invalid_request",
+        details: error.flatten()
+      });
+    }
+    throw error;
+  });
+
   const requireGatewayBearer = async (
     request: FastifyRequest,
     reply: FastifyReply
@@ -1204,9 +1238,8 @@ export const createInferenceGatewayApp = (options?: {
     const authorizationHeader = Array.isArray(request.headers.authorization)
       ? request.headers.authorization[0]
       : request.headers.authorization;
-    const expected = `Bearer ${config.FEDERIS_INFERENCE_GATEWAY_AUTH_TOKEN}`;
 
-    if (authorizationHeader !== expected) {
+    if (!isValidBearerToken(authorizationHeader)) {
       return reply.status(401).send({
         error: "Valid Federis AI inference gateway bearer token required."
       });
@@ -1226,22 +1259,24 @@ export const createInferenceGatewayApp = (options?: {
       return;
     }
 
+    // Exempt Kubernetes liveness/readiness probes from bearer enforcement.
+    const routeUrl = request.routeOptions?.url ?? request.url.split("?")[0];
+    if (routeUrl === "/health/live" || routeUrl === "/health/ready") {
+      return;
+    }
+
     const authHeader = Array.isArray(request.headers.authorization)
       ? request.headers.authorization[0]
       : request.headers.authorization;
 
-    // Only alert when there is NO valid Authorization header.
-    if (authHeader && authHeader.startsWith("Bearer ")) {
+    // Only suppress alert when the Authorization header is a valid bearer token.
+    if (isValidBearerToken(authHeader)) {
       return;
     }
 
-    // Resolve the source IP, honouring X-Forwarded-For set by a trusted
-    // ingress proxy (Fastify does not parse it unless trustProxy is on, so
-    // we read the raw socket address which is always the direct peer).
-    const sourceIp =
-      (request.headers["x-forwarded-for"] as string | undefined)
-        ?.split(",")[0]
-        ?.trim() ?? request.socket?.remoteAddress ?? "unknown";
+    // Use direct socket peer address (do not trust spoofable X-Forwarded-For
+    // unless Fastify trustProxy is explicitly configured).
+    const sourceIp = request.ip || request.socket?.remoteAddress || "unknown";
 
     if (!isInternalIp(sourceIp)) {
       // Not internal — let requireGatewayBearer handle auth enforcement for
@@ -1541,14 +1576,25 @@ export const createInferenceGatewayApp = (options?: {
       // streaming path anyway. This api-role pod calls the model runtime
       // itself for the duration of the stream instead.
       if (input.stream) {
+        reply.hijack();
+        const streamAbort = new AbortController();
+        request.raw.on("close", () => {
+          if (!reply.raw.writableEnded) {
+            streamAbort.abort();
+          }
+        });
         reply.raw.writeHead(200, {
           "content-type": "text/event-stream",
           "cache-control": "no-cache",
           "connection": "keep-alive",
           "x-accel-buffering": "no"
         });
-        const writeSSE = (chunk: InferenceFabricStreamChunk): void => {
-          if (!reply.raw.writableEnded) reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+        const writeSSE = async (chunk: InferenceFabricStreamChunk): Promise<void> => {
+          if (reply.raw.writableEnded || streamAbort.signal.aborted) return;
+          const canContinue = reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+          if (!canContinue && !reply.raw.writableEnded) {
+            await once(reply.raw, "drain");
+          }
         };
         try {
           for await (const chunk of processInferenceStream(input, routedInstanceUrl)) {

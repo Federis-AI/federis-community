@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:22-alpine AS build
 
 RUN corepack enable
 
@@ -25,10 +25,26 @@ RUN pnpm --filter @federis/inference-gateway build && \
       --external:@fastify/cors \
       --external:redis \
       --external:zod && \
-    printf 'export {};\n' > apps/inference-gateway/dist/server.d.ts
+    printf 'export {};\n' > apps/inference-gateway/dist/server.d.ts && \
+    pnpm --filter @federis/inference-gateway deploy --legacy --prod /deploy
+
+FROM node:22-alpine
+
+WORKDIR /workspace/apps/inference-gateway
+
+COPY --from=build /deploy/node_modules ./node_modules
+COPY --from=build /workspace/apps/inference-gateway/package.json ./package.json
+COPY --from=build /workspace/apps/inference-gateway/dist ./dist
+
+RUN rm -rf \
+      /opt/yarn* \
+      /usr/local/bin/corepack \
+      /usr/local/bin/npm \
+      /usr/local/bin/npx && \
+    chown -R node:node /workspace
 
 EXPOSE 8081
 
 USER node
 
-CMD ["node", "apps/inference-gateway/dist/server.js"]
+CMD ["node", "dist/server.js"]

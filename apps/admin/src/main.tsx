@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App.js";
+import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { syncAuthAcrossTabs } from "./lib/auth.js";
 import { applyStoredDisplay } from "./lib/display.js";
 
@@ -19,7 +20,9 @@ syncAuthAcrossTabs();
 createRoot(container).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </BrowserRouter>
   </StrictMode>
 );

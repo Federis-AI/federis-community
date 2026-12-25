@@ -60,9 +60,15 @@ export class InMemoryInferenceQueueBackend implements InferenceQueueBackend {
 
   async storeResult(
     jobId: string,
-    result: InferenceFabricResponse
+    result: InferenceFabricResponse,
+    ttlSeconds = 300
   ): Promise<void> {
     this.results.set(jobId, result);
+    if (ttlSeconds > 0) {
+      setTimeout(() => {
+        this.results.delete(jobId);
+      }, ttlSeconds * 1000).unref();
+    }
   }
 
   async reserveJob(blockSeconds: number): Promise<InferenceJob | null> {
@@ -89,21 +95,50 @@ export class InMemoryInferenceQueueBackend implements InferenceQueueBackend {
 
 export class RedisInferenceQueueBackend implements InferenceQueueBackend {
   private readonly client;
+  private readonly blockingClient;
+  private connectPromise: Promise<void> | null = null;
+  private blockingConnectPromise: Promise<void> | null = null;
 
   constructor(private readonly queueName: string, url: string) {
     this.client = createClient({
       url
     });
+    this.blockingClient = this.client.duplicate();
 
     // Redis reconnects automatically after a transient network reset. Register
     // an error listener so the event does not terminate the inference worker.
-    this.client.on("error", () => undefined);
+    this.client.on("error", (err) => {
+      console.error("[inference-gateway][redis] client error:", err instanceof Error ? err.message : err);
+    });
+    this.blockingClient.on("error", (err) => {
+      console.error("[inference-gateway][redis] blocking client error:", err instanceof Error ? err.message : err);
+    });
   }
 
   private async connectIfNeeded(): Promise<void> {
-    if (!this.client.isOpen) {
-      await this.client.connect();
+    if (this.client.isOpen) return;
+    if (!this.connectPromise) {
+      this.connectPromise = this.client
+        .connect()
+        .then(() => undefined)
+        .finally(() => {
+          this.connectPromise = null;
+        });
     }
+    await this.connectPromise;
+  }
+
+  private async connectBlockingIfNeeded(): Promise<void> {
+    if (this.blockingClient.isOpen) return;
+    if (!this.blockingConnectPromise) {
+      this.blockingConnectPromise = this.blockingClient
+        .connect()
+        .then(() => undefined)
+        .finally(() => {
+          this.blockingConnectPromise = null;
+        });
+    }
+    await this.blockingConnectPromise;
   }
 
   async enqueue(job: InferenceJob): Promise<void> {
@@ -149,8 +184,8 @@ export class RedisInferenceQueueBackend implements InferenceQueueBackend {
   }
 
   async reserveJob(blockSeconds: number): Promise<InferenceJob | null> {
-    await this.connectIfNeeded();
-    const response = await this.client.blPop(this.queueName, blockSeconds);
+    await this.connectBlockingIfNeeded();
+    const response = await this.blockingClient.blPop(this.queueName, blockSeconds);
     if (!response?.element) {
       return null;
     }
@@ -164,8 +199,9 @@ export class RedisInferenceQueueBackend implements InferenceQueueBackend {
   }
 
   async close(): Promise<void> {
-    if (this.client.isOpen) {
-      await this.client.quit();
-    }
+    await Promise.all([
+      this.client.isOpen ? this.client.quit() : Promise.resolve(),
+      this.blockingClient.isOpen ? this.blockingClient.quit() : Promise.resolve()
+    ]);
   }
 }

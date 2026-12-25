@@ -404,6 +404,7 @@ export class SecurityLogger {
             : {}),
         },
         body: JSON.stringify(entry),
+        signal: AbortSignal.timeout(5_000),
       });
 
       if (!response.ok) {

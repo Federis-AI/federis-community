@@ -112,9 +112,10 @@ const parseClaims = (token: string): KeycloakClaims => {
     throw new Error("Malformed access token.");
   }
 
-  return JSON.parse(
-    atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-  ) as KeycloakClaims;
+  const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes)) as KeycloakClaims;
 };
 
 const persistSession = (session: AuthSession): AuthSession => {
@@ -398,16 +399,22 @@ const finishKeycloakLogin = async (fetcher: typeof fetch): Promise<AuthSession |
   return session;
 };
 
+let refreshInProgress: Promise<AuthSession | null> | null = null;
+
 export const refreshAuthSession = async (
   fetcher: typeof fetch = fetch
 ): Promise<AuthSession | null> => {
+  if (refreshInProgress) {
+    return refreshInProgress;
+  }
+
   const session = restoreAuthSession();
 
   if (session.status !== "authenticated" || !session.refreshToken) {
     return null;
   }
 
-  return exchangeToken(
+  const promise = exchangeToken(
     new URLSearchParams({
       grant_type: "refresh_token",
       client_id: getAuthConfig().clientId!,
@@ -415,7 +422,14 @@ export const refreshAuthSession = async (
     }),
     fetcher,
     sessionClearCount
-  );
+  ).finally(() => {
+    if (refreshInProgress === promise) {
+      refreshInProgress = null;
+    }
+  });
+
+  refreshInProgress = promise;
+  return promise;
 };
 
 export const ensureFreshAccessToken = async (

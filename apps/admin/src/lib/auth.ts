@@ -122,9 +122,10 @@ const parseClaims = (token: string): KeycloakClaims => {
   if (!payload) {
     throw new Error("Malformed access token.");
   }
-  return JSON.parse(
-    atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-  ) as KeycloakClaims;
+  const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes)) as KeycloakClaims;
 };
 
 const inferLocalRoleFromUserId = (userId?: string): string | undefined => {
@@ -274,44 +275,7 @@ export const restoreAuthSession = (): AuthSession => {
     return memorySession;
   }
 
-  const rawKeycloak =
-    typeof sessionStorage !== "undefined"
-      ? sessionStorage.getItem(AUTH_SESSION_KEY)
-      : null;
-  if (!rawKeycloak) {
-    return { mode: getAuthConfig().mode, status: "anonymous" };
-  }
-
-  try {
-    const session = JSON.parse(rawKeycloak) as AuthSession;
-    if (isExpiredWithoutRefresh(session)) {
-      clearStoredSession();
-      return { mode: getAuthConfig().mode, status: "anonymous" };
-    }
-    return hydrateStoredSession({
-      mode: getAuthConfig().mode,
-      status: "authenticated",
-      ...(session.accessToken ? { accessToken: session.accessToken } : {}),
-      ...(session.idToken ? { idToken: session.idToken } : {}),
-      ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
-      ...(session.userId ? { userId: session.userId } : {}),
-      ...(session.displayName ? { displayName: session.displayName } : {}),
-      ...(session.tenantId ? { tenantId: session.tenantId } : {}),
-      ...(session.tenantName ? { tenantName: session.tenantName } : {}),
-      ...(session.role ? { role: session.role } : {}),
-      ...(session.roles ? { roles: session.roles } : {}),
-      ...(session.permissions ? { permissions: session.permissions } : {}),
-      ...(session.allowedTabs ? { allowedTabs: session.allowedTabs } : {}),
-      ...(session.issuer ? { issuer: session.issuer } : {})
-    });
-  } catch {
-    clearStoredSession();
-    return {
-      mode: getAuthConfig().mode,
-      status: "error",
-      error: "Stored authentication session is unreadable."
-    };
-  }
+  return { mode: getAuthConfig().mode, status: "anonymous" };
 };
 
 export const beginKeycloakLogin = async (): Promise<void> => {
@@ -495,15 +459,21 @@ const finishKeycloakLogin = async (fetcher: typeof fetch): Promise<AuthSession |
   return session;
 };
 
+let refreshInProgress: Promise<AuthSession | null> | null = null;
+
 export const refreshAuthSession = async (
   fetcher: typeof fetch = fetch
 ): Promise<AuthSession | null> => {
+  if (refreshInProgress) {
+    return refreshInProgress;
+  }
+
   const session = restoreAuthSession();
   if (session.status !== "authenticated" || !session.refreshToken) {
     return null;
   }
 
-  return exchangeToken(
+  const promise = exchangeToken(
     new URLSearchParams({
       grant_type: "refresh_token",
       client_id: getAuthConfig().clientId!,
@@ -511,7 +481,14 @@ export const refreshAuthSession = async (
     }),
     fetcher,
     sessionClearCount
-  );
+  ).finally(() => {
+    if (refreshInProgress === promise) {
+      refreshInProgress = null;
+    }
+  });
+
+  refreshInProgress = promise;
+  return promise;
 };
 
 export const ensureFreshAccessToken = async (

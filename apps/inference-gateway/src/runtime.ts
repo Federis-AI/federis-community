@@ -1108,7 +1108,6 @@ export const callVllmStream = async function* (
         stream_options: { include_usage: true },
         messages: openAiMessagesFor(input, buildGatewayMessages(input)),
         ...responseFormatFor(input),
-      ...chatTemplateKwargsFor(input),
         ...chatTemplateKwargsFor(input),
         temperature: temperatureFor(input),
         ...openAiSamplingFields(input),
@@ -1139,34 +1138,39 @@ export const callVllmStream = async function* (
     const decoder = new TextDecoder();
     let buffer = "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const data = trimmed.slice(5).trim();
-        if (data === "[DONE]") continue;
-        try {
-          const parsed = JSON.parse(data) as {
-            choices?: Array<{ delta?: { content?: string } }>;
-            usage?: typeof usage;
-          };
-          const token = parsed.choices?.[0]?.delta?.content ?? "";
-          if (token) {
-            answer += token;
-            yield { type: "token", token };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const data = trimmed.slice(5).trim();
+          if (data === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(data) as {
+              choices?: Array<{ delta?: { content?: string } }>;
+              usage?: typeof usage;
+            };
+            const token = parsed.choices?.[0]?.delta?.content ?? "";
+            if (token) {
+              answer += token;
+              yield { type: "token", token };
+            }
+            if (parsed.usage) usage = parsed.usage;
+          } catch {
+            // skip malformed SSE chunk — same tolerance as the buffered path,
+            // which treats a single bad payload as unusable rather than
+            // aborting a token stream that's otherwise working.
           }
-          if (parsed.usage) usage = parsed.usage;
-        } catch {
-          // skip malformed SSE chunk — same tolerance as the buffered path,
-          // which treats a single bad payload as unusable rather than
-          // aborting a token stream that's otherwise working.
         }
       }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
 
     if (!answer.trim()) {
@@ -1548,7 +1552,6 @@ export const callNvidiaNim = async (
         model: approvedModel.providerModelId,
         messages: openAiMessagesFor(input, buildGatewayMessages(input)),
         ...responseFormatFor(input),
-      ...chatTemplateKwargsFor(input),
         ...chatTemplateKwargsFor(input),
         temperature: temperatureFor(input),
         ...openAiSamplingFields(input),

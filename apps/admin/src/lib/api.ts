@@ -124,7 +124,7 @@ import {
 } from "./api-url.js";
 import { buildAdminDemoDatasetState } from "./demoDataPacks.js";
 import * as mock from "./mockData.js";
-import { ensureFreshAccessToken, restoreAuthSession } from "./auth.js";
+import { ensureFreshAccessToken, refreshAuthSession, restoreAuthSession } from "./auth.js";
 
 // Stateful mock storage is only used when mock mode is explicitly enabled.
 const MOCK_STORAGE_KEY_PREFIX = "federis.admin.mock.";
@@ -467,8 +467,9 @@ export const getJson = async <T>(
   if (!response.ok) {
     if (response.status === 401) {
       try {
-        const freshSession = await ensureFreshAccessToken();
-        if (freshSession.status === "authenticated") {
+        const freshSession = await refreshAuthSession();
+        if (freshSession?.status === "authenticated" && freshSession.accessToken) {
+          setApiBearerToken(freshSession.accessToken);
           const retryResponse = await fetch(input, withAuth(init));
           if (retryResponse.ok) {
             return (await retryResponse.json()) as T;

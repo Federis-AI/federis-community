@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 
 const root = resolve("/workspace/apps/chat/dist");
 const runtimeConfigPath = resolve(
@@ -43,18 +43,36 @@ const contentTypes = new Map([
 ]);
 
 const resolveAsset = (url = "/") => {
-  const pathname = decodeURIComponent(url.split("?")[0] || "/");
-  if (pathname === "/runtime-config.js") return runtimeConfigPath;
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.split("?")[0] || "/");
+  } catch {
+    return { error: 400 };
+  }
+  if (pathname === "/runtime-config.js") return { path: runtimeConfigPath };
   const normalized = normalize(pathname).replace(/^(\.\.[/\\])+/, "");
   const requested = resolve(join(root, normalized));
 
-  if (!requested.startsWith(root)) return null;
-  if (existsSync(requested) && statSync(requested).isFile()) return requested;
-  return join(root, "index.html");
+  if (requested !== root && !requested.startsWith(root + sep)) return { error: 404 };
+  if (existsSync(requested) && statSync(requested).isFile()) return { path: requested };
+  return { path: join(root, "index.html") };
 };
 
 createServer((request, response) => {
-  const assetPath = resolveAsset(request.url);
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.writeHead(405, { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" });
+    response.end("Method not allowed");
+    return;
+  }
+
+  const resolved = resolveAsset(request.url);
+  if (resolved.error === 400) {
+    response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+    response.end("Bad request");
+    return;
+  }
+
+  const assetPath = resolved.path;
 
   if (!assetPath || !existsSync(assetPath)) {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -83,19 +101,39 @@ createServer((request, response) => {
       "x-frame-options": "DENY",
       "permissions-policy": "camera=(), microphone=(self), geolocation=()"
     });
-    response.end(buffer);
+    response.end(request.method === "HEAD" ? undefined : buffer);
     return;
   }
+
+  const acceptEncoding = request.headers["accept-encoding"] || "";
+  const brotliPath = `${assetPath}.br`;
+  const gzipPath = `${assetPath}.gz`;
+  const useBrotli = acceptEncoding.includes("br") && existsSync(brotliPath);
+  const useGzip = !useBrotli && acceptEncoding.includes("gzip") && existsSync(gzipPath);
+  const servedPath = useBrotli ? brotliPath : useGzip ? gzipPath : assetPath;
 
   response.writeHead(200, {
     "cache-control": "public, max-age=31536000, immutable",
     "content-type": contentTypes.get(extname(assetPath)) ?? "application/octet-stream",
+    ...(useBrotli ? { "content-encoding": "br" } : useGzip ? { "content-encoding": "gzip" } : {}),
+    vary: "Accept-Encoding",
     "content-security-policy": contentSecurityPolicy,
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "permissions-policy": "camera=(), microphone=(self), geolocation=()"
   });
-  createReadStream(assetPath).pipe(response);
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+  const stream = createReadStream(servedPath);
+  stream.on("error", () => {
+    if (!response.headersSent) {
+      response.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+    }
+    response.end();
+  });
+  stream.pipe(response);
 }).listen(port, "0.0.0.0", () => {
   console.log(`Federis AI chat listening on 0.0.0.0:${port}`);
 });

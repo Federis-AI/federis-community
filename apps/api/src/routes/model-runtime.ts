@@ -23,7 +23,9 @@ async function queryPrometheus(query: string, time?: number): Promise<Prometheus
     url.searchParams.append("time", time.toString());
   }
 
-  const response = await fetch(url.toString());
+  const response = await fetch(url.toString(), {
+    signal: AbortSignal.timeout(5_000)
+  });
   if (!response.ok) {
     throw new Error(`Prometheus query failed: ${response.statusText}`);
   }
@@ -43,7 +45,9 @@ async function queryPrometheusRange(
   url.searchParams.append("end", end.toString());
   url.searchParams.append("step", step);
 
-  const response = await fetch(url.toString());
+  const response = await fetch(url.toString(), {
+    signal: AbortSignal.timeout(5_000)
+  });
   if (!response.ok) {
     throw new Error(`Prometheus range query failed: ${response.statusText}`);
   }

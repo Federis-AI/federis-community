@@ -21,3 +21,28 @@ updates:
       development:
         dependency-type: development
         update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /apps/api
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /apps/admin
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /apps/chat
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /apps/inference-gateway
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /apps/multimodal-gateway
+    schedule:
+      interval: weekly

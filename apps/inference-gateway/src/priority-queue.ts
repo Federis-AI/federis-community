@@ -4,7 +4,10 @@ import type { InferenceJob, InferenceQueueBackend } from "./queue.js";
 
 // Redis reconnects by itself after a network reset; the error listener keeps
 // that event from ending the process.
-export const createPriorityQueueClient = (url: string) => createClient({ url }).on("error", () => undefined);
+export const createPriorityQueueClient = (url: string) =>
+  createClient({ url }).on("error", (err) => {
+    console.error("[inference-gateway][priority-redis] client error:", err instanceof Error ? err.message : err);
+  });
 
 type RedisClient = ReturnType<typeof createPriorityQueueClient>;
 
@@ -59,13 +62,24 @@ const QUEUE_KEY = "federis:inference:priority-queue";
 const RESULT_KEY_PREFIX = "federis:inference:result:";
 
 export class RedisPriorityQueueBackend implements InferenceQueueBackend {
+  private connectPromise: Promise<void> | null = null;
+
   constructor(
     private readonly queueName: string,
     private readonly client: RedisClient
   ) {}
 
   private async connectIfNeeded(): Promise<void> {
-    if (!this.client.isOpen) await this.client.connect();
+    if (this.client.isOpen) return;
+    if (!this.connectPromise) {
+      this.connectPromise = this.client
+        .connect()
+        .then(() => undefined)
+        .finally(() => {
+          this.connectPromise = null;
+        });
+    }
+    await this.connectPromise;
   }
 
   async enqueue(job: InferenceJob): Promise<void> {
@@ -146,18 +160,15 @@ export class RedisPriorityQueueBackend implements InferenceQueueBackend {
   async getDepthByTier(): Promise<Record<PriorityTier, number>> {
     await this.connectIfNeeded();
     const key = `${QUEUE_KEY}:${this.queueName}`;
-    const all = await this.client.zRange(key, 0, -1);
-    const counts: Record<PriorityTier, number> = { critical: 0, high: 0, normal: 0, batch: 0 };
-
-    for (const raw of all) {
-      try {
-        const job = JSON.parse(raw) as PrioritizedJob;
-        counts[job.priority]++;
-      } catch {
-        counts.normal++;
-      }
-    }
-    return counts;
+    // Score bands: critical >= 500M (or >= 50M), high >= 5M, normal >= 500k, batch < 500k
+    // Using ZCOUNT avoids O(N) full-payload deserialization on every /metrics scrape.
+    const [critical, high, normal, batch] = await Promise.all([
+      this.client.zCount(key, 50_000_000, "+inf"),
+      this.client.zCount(key, 5_000_000, "(50000000"),
+      this.client.zCount(key, 500_000, "(5000000"),
+      this.client.zCount(key, "-inf", "(500000")
+    ]);
+    return { critical, high, normal, batch };
   }
 
   async close(): Promise<void> {

@@ -75,31 +75,54 @@ export const signRequest = (input: {
     headers["x-amz-security-token"] = credentials.sessionToken;
   }
 
-  // Canonical headers: all header names lowercased, sorted, values trimmed
-  const signedHeaderNames = Object.keys(headers)
-    .map((name) => name.toLowerCase())
-    .sort();
+function encodeRfc3986(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
 
-  // Rebuild with lowercased keys for canonical form
+function encodeCanonicalPath(pathname: string, service: string): string {
+  const segments = (pathname || "/").split("/");
+  const doubleEncode = service !== "s3";
+  return segments
+    .map((segment) => {
+      let decoded = segment;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        // Keep raw segment if not valid percent-encoding
+      }
+      const once = encodeRfc3986(decoded);
+      return doubleEncode ? encodeRfc3986(once) : once;
+    })
+    .join("/");
+}
+
+  // Canonical headers: all header names lowercased, deduplicated, sorted,
+  // values trimmed with sequential internal whitespace collapsed.
   const normalizedHeaders: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
-    normalizedHeaders[key.toLowerCase()] = value.trim();
+    normalizedHeaders[key.toLowerCase()] = value.trim().replace(/\s+/g, " ");
   }
+
+  const signedHeaderNames = Object.keys(normalizedHeaders).sort();
 
   const canonicalHeaders = signedHeaderNames
     .map((name) => `${name}:${normalizedHeaders[name] ?? ""}`)
     .join("\n");
 
-  const canonicalQueryString = parsedUrl.searchParams
-    .toString()
-    .split("&")
-    .filter(Boolean)
-    .sort()
+  const canonicalQueryString = Array.from(parsedUrl.searchParams.entries())
+    .map(([key, value]) => [encodeRfc3986(key), encodeRfc3986(value)] as const)
+    .sort(([aKey, aVal], [bKey, bVal]) =>
+      aKey === bKey ? (aVal < bVal ? -1 : aVal > bVal ? 1 : 0) : aKey < bKey ? -1 : 1
+    )
+    .map(([key, value]) => `${key}=${value}`)
     .join("&");
 
   const canonicalRequest = [
     method.toUpperCase(),
-    parsedUrl.pathname || "/",
+    encodeCanonicalPath(parsedUrl.pathname || "/", credentials.service),
     canonicalQueryString,
     `${canonicalHeaders}\n`,
     signedHeaderNames.join(";"),
