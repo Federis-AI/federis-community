@@ -8,7 +8,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Agent as HttpsAgent } from "node:https";
 import { Agent as UndiciAgent } from "undici";
 
 // ============================================================================
@@ -117,16 +116,13 @@ function loadKubeconfig(): KubeconfigCredentials {
 export class K8sClient {
   private readonly apiServerUrl: string;
   private readonly token: string;
-  private readonly fetchOptions: RequestInit & { agent?: HttpsAgent };
+  private readonly fetchOptions: RequestInit & { dispatcher?: UndiciAgent };
 
   constructor(options: K8sClientOptions = {}) {
     let resolvedUrl: string;
     let resolvedToken: string;
     let resolvedCaCert: string | undefined;
-    let resolvedSkipTls: boolean = options.skipTlsVerify ?? false;
-    // A CA from a kubeconfig (a cluster reached from outside it, e.g. a
-    // developer machine) is trusted for this client's requests only.
-    let kubeconfigCa: string | undefined;
+    let kubeconfigSkipsTls = false;
 
     if (options.apiServerUrl && options.bearerToken) {
       // Fully explicit — use as provided
@@ -146,48 +142,21 @@ export class K8sClient {
       resolvedUrl = options.apiServerUrl ?? kc.server;
       resolvedToken = options.bearerToken ?? kc.token ?? "";
       resolvedCaCert = options.caCert ?? kc.caCert;
-      resolvedSkipTls = options.skipTlsVerify ?? kc.skipTlsVerify ?? false;
-      kubeconfigCa = resolvedCaCert;
+      kubeconfigSkipsTls = kc.skipTlsVerify ?? false;
     }
 
     this.apiServerUrl = resolvedUrl;
     this.token = resolvedToken;
 
-    // Build a shared https agent with TLS configuration
-    const agentOptions: { rejectUnauthorized?: boolean; ca?: string } = {};
-    if (resolvedSkipTls) {
-      // Only a kubeconfig's insecure-skip-tls-verify reaches here (kind/k3s
-      // dev clusters). Never silently in production.
-      if (process.env.NODE_ENV === "production" && process.env.FEDERIS_K8S_ALLOW_INSECURE_TLS !== "true") {
-        throw new Error(
-          "Refusing to skip Kubernetes API TLS verification in production. Provide the cluster CA, or set FEDERIS_K8S_ALLOW_INSECURE_TLS=true to override."
-        );
-      }
-      agentOptions.rejectUnauthorized = false;
-    } else if (resolvedCaCert) {
-      agentOptions.ca = resolvedCaCert;
+    if (options.skipTlsVerify || (kubeconfigSkipsTls && !resolvedCaCert)) {
+      throw new Error("Kubernetes API TLS verification is required. Provide the cluster CA instead of disabling verification.");
     }
 
-    // Node's fetch ignores `agent` (this cluster's own CA is trusted through
-    // NODE_EXTRA_CA_CERTS — deployment-federis-api.yaml). A client given an
-    // explicit API server and CA — another cluster, e.g. a GPU site
-    // (gpu-site.ts) — trusts that CA for its own requests only, through a
-    // dispatcher, rather than process-wide.
-    // The same holds for a kubeconfig's CA: fetch ignores `agent`, so
-    // without this a kubeconfig cluster with its own CA (k3s, kind) failed
-    // TLS. In-cluster pods keep NODE_EXTRA_CA_CERTS.
-    const explicitCa = resolvedSkipTls
-      ? undefined
-      : options.apiServerUrl && options.bearerToken && options.caCert
-        ? options.caCert
-        : kubeconfigCa;
-    this.fetchOptions = {
-      // Node 18+ accepts an `agent` on fetch via undici; cast to any for compat
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(Object.keys(agentOptions).length > 0 ? ({ agent: new HttpsAgent(agentOptions) } as any) : {}),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(explicitCa ? ({ dispatcher: new UndiciAgent({ connect: { ca: explicitCa } }) } as any) : {}),
-    };
+    // Scope trust for self-signed clusters to this client. Node fetch consumes
+    // an Undici dispatcher, not a node:https agent.
+    this.fetchOptions = resolvedCaCert
+      ? { dispatcher: new UndiciAgent({ connect: { ca: resolvedCaCert } }) }
+      : {};
   }
 
   // --------------------------------------------------------------------------

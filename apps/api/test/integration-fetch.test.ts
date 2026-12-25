@@ -4,6 +4,7 @@ import type { RequestOptions } from "node:https";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { fetchAdminEndpoint } from "../src/infrastructure/admin-endpoint-fetch.js";
 import { buildIntegrationFetcher } from "../src/infrastructure/integration-fetch.js";
 
 type RecordedRequest = {
@@ -84,13 +85,13 @@ describe("buildIntegrationFetcher", () => {
       }
     );
 
-    const response = await fetcher("https://opa.internal/v1/data/test", {
+    const response = await fetchAdminEndpoint("https://opa.internal/v1/data/test", {
       method: "POST",
       body: JSON.stringify({ hello: "world" }),
       headers: {
         "content-type": "application/json"
       }
-    });
+    }, fetcher);
 
     expect(response.status).toBe(200);
     expect(httpCalls).toHaveLength(0);
@@ -103,7 +104,8 @@ describe("buildIntegrationFetcher", () => {
       cert: "cert-pem",
       key: "key-pem",
       ca: "ca-pem",
-      rejectUnauthorized: true
+      rejectUnauthorized: true,
+      lookup: expect.any(Function)
     });
   });
 

@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { z } from "zod/v3";
 
+import { fetchAdminEndpoint } from "./admin-endpoint-fetch.js";
 import { hfFileName, hfRepoId, hfRevision } from "./safe-input.js";
 
 import {
@@ -796,10 +797,11 @@ export const checkEndpointReachable = async (
   if (egressDenied) return { reachable: false, error: `blocked by egress policy: ${egressDenied}` };
   const fetcher = options.fetcher ?? fetch;
   try {
-    await fetcher(endpointUrl, {
+    const response = await fetchAdminEndpoint(endpointUrl, {
       method: "GET",
       signal: AbortSignal.timeout(options.timeoutMs ?? 8_000)
-    });
+    }, fetcher);
+    await response.body?.cancel();
     // Any completed response — including a 404/405/401 — proves something
     // is actually listening and speaking HTTP at this address; the exact
     // status is irrelevant to reachability (it's real evidence for the
