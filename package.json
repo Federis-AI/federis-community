@@ -35,12 +35,12 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "fast-uri": "^3.1.7",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "husky": "^9.1.7",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.77.0"
   },
   "pnpm": {
     "overrides": {
@@ -68,7 +68,7 @@
       "brace-expansion@>=4.0.0 <5.0.9": ">=5.0.9",
       "esbuild@>=0.27.3 <0.28.1": ">=0.28.1",
       "crypto-js": ">=4.2.0",
-      "ws": "8.23.2",
+      "ws": "8.23.4",
       "cross-spawn@7": "7.1.2",
       "minimatch@11": "11.0.13",
       "semver@7": "7.8.6",
