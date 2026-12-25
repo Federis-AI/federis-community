@@ -27,7 +27,7 @@
     "@federis/test-data": "workspace:*",
     "@google-cloud/storage": "^8.0.1",
     "@jimp/core": "2.3.1",
-    "@jimp/js-jpeg": "1.7.0",
+    "@jimp/js-jpeg": "2.3.1",
     "@jimp/js-png": "1.7.0",
     "@jimp/plugin-resize": "1.7.0",
     "@signpdf/placeholder-plain": "^4.1.0",
