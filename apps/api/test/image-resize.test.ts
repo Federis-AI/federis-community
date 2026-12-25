@@ -1,13 +1,17 @@
 import { createJimp } from "@jimp/core";
+import jpeg from "@jimp/js-jpeg";
 import png from "@jimp/js-png";
 import { describe, expect, it } from "vitest";
 
 import { fitImage } from "../src/infrastructure/image-resize.js";
 
-const Jimp = createJimp({ formats: [png] });
+const Jimp = createJimp({ formats: [png, jpeg] });
 
 const pngOf = async (width: number, height: number): Promise<Buffer> =>
   new Jimp({ width, height, color: 0x3366ccff }).getBuffer("image/png");
+
+const jpegOf = async (width: number, height: number): Promise<Buffer> =>
+  new Jimp({ width, height, color: 0x3366ccff }).getBuffer("image/jpeg", { quality: 90 });
 
 const sizeOf = async (bytes: Buffer) => {
   const image = await Jimp.fromBuffer(bytes);
@@ -20,6 +24,16 @@ describe("fitImage", () => {
 
     expect(result.resized).toBe(true);
     expect(result.mediaType).toBe("image/png");
+    expect(await sizeOf(result.bytes)).toEqual([400, 200]);
+  });
+
+  it("scales a JPEG down and re-encodes it as a JPEG", async () => {
+    const result = await fitImage({ mediaType: "image/jpeg", bytes: await jpegOf(1200, 600) }, 400);
+
+    expect(result.resized).toBe(true);
+    expect(result.mediaType).toBe("image/jpeg");
+    // JPEG files start with the bytes FF D8.
+    expect([...result.bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
     expect(await sizeOf(result.bytes)).toEqual([400, 200]);
   });
 
