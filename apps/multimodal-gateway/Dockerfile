@@ -1,9 +1,10 @@
 # Federis multimodal gateway (apps/multimodal-gateway): bundled into one
 # file, so the runtime image carries only Node and server.mjs.
 #   docker build -f apps/multimodal-gateway/Dockerfile -t <registry>/federis-ai/multimodal-gateway:<tag> .
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
-RUN corepack enable
+# Node 25+ no longer bundles corepack; keep this in step with "packageManager" in package.json.
+RUN npm install --global pnpm@10.13.1
 
 WORKDIR /workspace
 
@@ -23,7 +24,7 @@ RUN ESBUILD_BIN="$(find node_modules/.pnpm -path '*/esbuild/bin/esbuild' | sort 
       --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
       --outfile=/out/server.mjs
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
