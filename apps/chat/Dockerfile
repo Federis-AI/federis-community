@@ -1,6 +1,7 @@
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
-RUN corepack enable
+# Node 25+ no longer bundles corepack; keep this in step with "packageManager" in package.json.
+RUN npm install --global pnpm@10.13.1
 
 WORKDIR /workspace
 
@@ -17,7 +18,7 @@ COPY packages/realtime-client packages/realtime-client
 
 RUN pnpm --filter @federis/chat build
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /workspace/apps/chat
 
