@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 RUN corepack enable
 
@@ -28,7 +28,7 @@ RUN pnpm --filter @federis/inference-gateway build && \
     printf 'export {};\n' > apps/inference-gateway/dist/server.d.ts && \
     pnpm --filter @federis/inference-gateway deploy --legacy --prod /deploy
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /workspace/apps/inference-gateway
 
