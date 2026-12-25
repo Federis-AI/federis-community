@@ -1083,6 +1083,8 @@ export const callVllmStream = async function* (
     /** OpenAI `reasoning_effort` (vLLM, Ollama); omitted when unset. */
     reasoningEffort?: string;
     fetcher: typeof fetch;
+    /** Aborts the upstream call, e.g. when the client has disconnected. */
+    signal?: AbortSignal;
   }
 ): AsyncGenerator<{ type: "token"; token: string } | { type: "done"; result: InferenceFabricResponse }> {
   const controller = new AbortController();
@@ -1091,6 +1093,9 @@ export const callVllmStream = async function* (
   // call's per-request timeout — same 2x rationale as the apps/api
   // streaming adapter.
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs * 2);
+  const onCallerAbort = (): void => controller.abort();
+  if (options.signal?.aborted) controller.abort();
+  else options.signal?.addEventListener("abort", onCallerAbort, { once: true });
   const startedAt = performance.now();
 
   try {
@@ -1211,6 +1216,7 @@ export const callVllmStream = async function* (
     };
   } finally {
     clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", onCallerAbort);
   }
 };
 
@@ -1346,10 +1352,15 @@ export const callTritonStream = async function* (
     timeoutMs: number;
     apiKey?: string;
     fetcher: typeof fetch;
+    /** Aborts the upstream call, e.g. when the client has disconnected. */
+    signal?: AbortSignal;
   }
 ): AsyncGenerator<{ type: "token"; token: string } | { type: "done"; result: InferenceFabricResponse }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs * 2);
+  const onCallerAbort = (): void => controller.abort();
+  if (options.signal?.aborted) controller.abort();
+  else options.signal?.addEventListener("abort", onCallerAbort, { once: true });
   const startedAt = performance.now();
 
   try {
@@ -1466,6 +1477,7 @@ export const callTritonStream = async function* (
     };
   } finally {
     clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", onCallerAbort);
   }
 };
 

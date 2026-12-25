@@ -830,7 +830,8 @@ const buildInferenceStreamProcessor =
   ) =>
   async function* (
     input: InferenceFabricRequest,
-    routedInstanceUrl?: string
+    routedInstanceUrl?: string,
+    signal?: AbortSignal
   ): AsyncGenerator<InferenceFabricStreamChunk> {
     const catalog = getCatalog();
     const approvedModel = findApprovedModel(catalog, input.requestedModel);
@@ -855,6 +856,7 @@ const buildInferenceStreamProcessor =
           url: targetUrl,
           timeoutMs: config.FEDERIS_INFERENCE_GATEWAY_TIMEOUT_MS,
           ...(approvedModel.apiKey ? { apiKey: approvedModel.apiKey } : {}),
+          ...(signal ? { signal } : {}),
           fetcher
         })) {
           yield chunk;
@@ -898,6 +900,7 @@ const buildInferenceStreamProcessor =
         ...(config.FEDERIS_INFERENCE_GATEWAY_REASONING_EFFORT
           ? { reasoningEffort: config.FEDERIS_INFERENCE_GATEWAY_REASONING_EFFORT }
           : {}),
+        ...(signal ? { signal } : {}),
         fetcher
       })) {
         if (chunk.type === "token") tokensSent += 1;
@@ -1593,11 +1596,18 @@ export const createInferenceGatewayApp = (options?: {
           if (reply.raw.writableEnded || streamAbort.signal.aborted) return;
           const canContinue = reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
           if (!canContinue && !reply.raw.writableEnded) {
-            await once(reply.raw, "drain");
+            // Bound the wait by the disconnect signal: a client that goes away
+            // never emits "drain", so an unbounded wait would hang forever.
+            try {
+              await once(reply.raw, "drain", { signal: streamAbort.signal });
+            } catch (error) {
+              // Client disconnected while we waited; the caller stops on the abort.
+              if (!streamAbort.signal.aborted) throw error;
+            }
           }
         };
         try {
-          for await (const chunk of processInferenceStream(input, routedInstanceUrl)) {
+          for await (const chunk of processInferenceStream(input, routedInstanceUrl, streamAbort.signal)) {
             if (chunk.type === "error") {
               // This used to be silently swallowed into the SSE payload
               // with no server-side trace at all — a real production
@@ -1609,12 +1619,16 @@ export const createInferenceGatewayApp = (options?: {
                 "Streaming inference failed"
               );
             }
-            writeSSE(chunk);
+            await writeSSE(chunk);
+            // Client went away: stop pulling chunks. Leaving the loop calls the
+            // generator's return(), which runs its cleanup and closes the
+            // upstream response instead of generating tokens nobody reads.
+            if (streamAbort.signal.aborted) break;
             if (chunk.type === "done" || chunk.type === "error") break;
           }
         } catch (error) {
           request.log.error({ err: error, model: input.requestedModel }, "Streaming inference pipeline threw");
-          writeSSE({ type: "error", message: error instanceof Error ? error.message : "unknown error" });
+          await writeSSE({ type: "error", message: error instanceof Error ? error.message : "unknown error" }).catch(() => undefined);
         } finally {
           if (!reply.raw.writableEnded) reply.raw.end();
           metrics.requestDurationMsTotal += performance.now() - startedAt;
