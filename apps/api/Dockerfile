@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 RUN corepack enable
 
@@ -26,7 +26,7 @@ RUN pnpm --filter @federis/api deploy --legacy --prod /prod/api && \
       /prod/api/test \
       /prod/api/tsconfig.json
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /workspace/apps/api
 
