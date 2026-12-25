@@ -16,6 +16,8 @@
 // Previously an Ollama deploy recorded `http://localhost:11434` (no /v1 —
 // every chat call 404'd) as "SUCCEEDED" without touching Ollama at all.
 
+import { blockedInternalTarget } from "./internal-target-guard.js";
+
 export type OllamaCapabilities = {
   /** Ollama's own list, e.g. ["completion", "vision", "tools"] or ["embedding"]. */
   capabilities: string[];
@@ -101,6 +103,7 @@ export const registerOllamaEndpoint = async (input: {
 }): Promise<{ endpointUrl: string; capabilities?: OllamaCapabilities; licenseTexts?: string[] }> => {
   const base = ollamaBaseUrl(input.endpointUrl);
   if (input.egressPolicyEngine && !input.egressPolicyEngine.check(base).allowed) return { endpointUrl: `${base}/v1` };
+  if (await blockedInternalTarget(base)) return { endpointUrl: `${base}/v1` };
   try {
     const response = await (input.fetcher ?? fetch)(`${base}/api/show`, {
       method: "POST",
