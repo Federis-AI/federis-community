@@ -170,8 +170,8 @@ importers:
         specifier: 2.3.1
         version: 2.3.1
       '@jimp/js-png':
-        specifier: 1.7.0
-        version: 1.7.0
+        specifier: 2.3.1
+        version: 2.3.1
       '@jimp/plugin-resize':
         specifier: 1.7.0
         version: 1.7.0
@@ -898,13 +898,17 @@ packages:
     resolution: {integrity: sha512-iCiXjV7ZLKGpv862AE8vRWncESU4HX6E8yNfEKgZv0DGDHaSeZydgCZduFa3sLW+hGUtwXnATk5LGSjkFWN3Ww==}
     engines: {node: '>=22'}
 
-  '@jimp/js-png@1.7.0':
-    resolution: {integrity: sha512-queOw02/B7iLo29CJkGMDN3dQJGbTAu6brdAnxTwR9X5M6uGnM39nnRL1jfZBJ+IzarsOYDh4Z8S9FayLW4DBA==}
-    engines: {node: '>=18'}
+  '@jimp/js-png@2.3.1':
+    resolution: {integrity: sha512-qYjTgzfU2jXK874tXDS4+UU5rfV8EZsCH6zFwqlmeZoCEiVVhs6ETe8TNA62j6mERN3STgPrrHxLaAS4HG5TEA==}
+    engines: {node: '>=22'}
 
   '@jimp/plugin-resize@1.7.0':
     resolution: {integrity: sha512-DXxxi6Q4RuXDS+FseHwSBwmFIGkHx5lHL8dR4IpnZYgGCsVpokWS9D0COjeTif2eSafwogiQKOezlgItTRz3jg==}
     engines: {node: '>=18'}
+
+  '@jimp/pngjs@2.3.1':
+    resolution: {integrity: sha512-nCdvS9pPOvKKcKhXMn0oYU1kBdQeFDrpsJSZpI6jrSRcLY3rAvoqYFihxJhcCBK1Z1++hOZmfAyrHaIwpjhT0w==}
+    engines: {node: '>=22'}
 
   '@jimp/types@1.7.0':
     resolution: {integrity: sha512-mDM+qYNvrbQ107jacPoSuOYB+P8ANEKW1PZroAH1BZXDFRc+DmDxsJe22g6X5rwd+HQtsjvp8pxCZtO1H6AvGA==}
@@ -2775,10 +2779,6 @@ packages:
     resolution: {integrity: sha512-lIzLljIegb24uAu6BSvetgOpkzCRCi7P80R7CYQpdywbjR3/PDxi7mCode4+e5gLx4Bw1RxycMHNVAVHe9NmHQ==}
     engines: {node: '>=18'}
 
-  pngjs@7.0.0:
-    resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
-    engines: {node: '>=14.19.0'}
-
   possible-typed-array-names@1.1.0:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
     engines: {node: '>= 0.4'}
@@ -4088,11 +4088,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@jimp/js-png@1.7.0':
+  '@jimp/js-png@2.3.1':
     dependencies:
-      '@jimp/core': 1.7.0
-      '@jimp/types': 1.7.0
-      pngjs: 7.0.0
+      '@jimp/core': 2.3.1
+      '@jimp/pngjs': 2.3.1
+      '@jimp/types': 2.3.1
     transitivePeerDependencies:
       - supports-color
 
@@ -4103,6 +4103,10 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
+
+  '@jimp/pngjs@2.3.1':
+    dependencies:
+      pako: 1.0.11
 
   '@jimp/types@1.7.0':
     dependencies:
@@ -5945,8 +5949,6 @@ snapshots:
   png-js@3.2.0:
     dependencies:
       fflate: 0.8.4
-
-  pngjs@7.0.0: {}
 
   possible-typed-array-names@1.1.0: {}
 
