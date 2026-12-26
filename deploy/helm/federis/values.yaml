@@ -14,28 +14,6 @@ api:
     limits:
       cpu: 1000m
       memory: 1Gi
-
-multimodalGateway:
-  replicaCount: 1
-  image: multimodal-gateway
-  port: 8090
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-
-ingress:
-  enabled: false
-  className: nginx
-  annotations: {}
-  hosts:
-    api: api.federis.local
-    admin: admin.federis.local
-    chat: chat.federis.local
-  tls: []
   env:
     FEDERIS_DEPLOYMENT_PROFILE: production
     FEDERIS_REQUIRE_SECURE_BOOTSTRAP: "true"
