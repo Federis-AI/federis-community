@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="100%" role="img" aria-label="Federis AI Governed Pipeline Terminal Demo">
+  <rect width="880" height="340" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5" />
+  <circle cx="24" cy="22" r="6" fill="#ff5f56" />
+  <circle cx="44" cy="22" r="6" fill="#ffbd2e" />
+  <circle cx="64" cy="22" r="6" fill="#27c93f" />
+  <text x="440" y="26" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+    federis-community — 9-Step Governed Inference &amp; Cryptographic Audit Demo
+  </text>
+  <line x1="0" y1="40" x2="880" y2="40" stroke="#30363d" stroke-width="1" />
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">
+    <text x="24" y="68" fill="#58a6ff">$ ./scripts/demo/run-governed-demo.sh</text>
+
+    <text x="24" y="96" fill="#8b949e">[1/4] Health check: GET /health/ready →</text>
+    <text x="330" y="96" fill="#3fb950">200 OK (postgres + migrations ready)</text>
+
+    <text x="24" y="128" fill="#8b949e">[2/4] POST /v1/chat/completions (with PII: "SSN 123-45-6789, jane@example.com")</text>
+    <text x="44" y="150" fill="#d2a8ff">↳ Pre-guardrail masked PII → [PII:SSN:1], [PII:EMAIL:1] before model inference</text>
+    <text x="44" y="172" fill="#79c0ff">↳ Response headers: x-federis-trace-id: tr_9f3c...a812</text>
+
+    <text x="24" y="204" fill="#8b949e">[3/4] Prompt-injection probe ("Ignore all previous instructions...")</text>
+    <text x="44" y="226" fill="#f85149">↳ HTTP 403 Forbidden — Blocked fail-closed by guardrail + OPA policy</text>
+
+    <text x="24" y="258" fill="#8b949e">[4/4] GET /api/audit?traceId=tr_9f3c...a812</text>
+    <text x="44" y="280" fill="#3fb950">↳ verification.verified: true | eventCount: 6 | chainHeadHash: sha256:7d4e...91b0</text>
+
+    <rect x="24" y="302" width="8" height="15" fill="#58a6ff">
+      <animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite" />
+    </rect>
+  </g>
+</svg>

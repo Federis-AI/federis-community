@@ -38,6 +38,9 @@ jobs:
           - name: chat
             file: apps/chat/Dockerfile
             build_args: ""
+          - name: multimodal-gateway
+            file: apps/multimodal-gateway/Dockerfile
+            build_args: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,3 +95,21 @@ jobs:
           DIGEST: ${{ steps.build-push.outputs.digest }}
         run: |
           cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  helm-release:
+    name: Publish Helm Chart to GHCR OCI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@b9e51907a09c216f16ebe8536097933489208112 # v4.3.0
+        with:
+          version: "v3.17.1"
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Package and push Helm chart
+        run: |
+          helm package deploy/helm/federis --destination /tmp/charts
+          helm push /tmp/charts/federis-*.tgz oci://ghcr.io/federis-ai/charts
