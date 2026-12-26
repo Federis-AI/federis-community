@@ -1,0 +1,8 @@
+# LangGraph Python Example
+
+Route LangGraph agentic workflows through Federis AI's governed `/v1` endpoint.
+
+```bash
+pip install -r requirements.txt
+FEDERIS_BASE_URL=http://localhost:4000/v1 FEDERIS_API_KEY=your-key python quickstart.py
+```
