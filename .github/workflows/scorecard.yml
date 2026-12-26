@@ -31,6 +31,6 @@ jobs:
           publish_results: true
 
       - name: Upload SARIF results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@3c3833e091c1c3e08402022352c49669a304c2c5 # v3.28.11
         with:
           sarif_file: results.sarif
