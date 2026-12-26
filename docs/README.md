@@ -28,6 +28,7 @@ Read in this order if you are new.
 
 - [Operations guide](devops-guide.md): configuration, secrets, database and upgrades, monitoring, day-2 checks.
 - [Runbook](runbook.md): health checks, audit key rotation, corpus quality gate, incident response.
+- [HPC & Slurm deployment](hpc-slurm-vllm.md): running Federis in front of Slurm-managed vLLM GPU nodes for research labs.
 
 ## 6. Integrations
 

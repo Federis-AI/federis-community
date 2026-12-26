@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Federis AI in your research, benchmarks, or institutional deployment, please cite it using this metadata."
+title: "Federis AI: A Fail-Closed, Cryptographically Auditable Control Plane for Sovereign LLM Inference"
+type: software
+version: 0.1.0
+date-released: "2026-12-26"
+license: Apache-2.0
+repository-code: "https://github.com/Federis-AI/federis-community"
+url: "https://federis.in/"
+authors:
+  - name: "AI Arsenal Private Limited"
+    website: "https://federis.in/"
+keywords:
+  - ai-governance
+  - llm-gateway
+  - sovereign-ai
+  - audit-trail
+  - guardrails
+  - opa
+  - vllm
