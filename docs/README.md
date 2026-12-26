@@ -27,6 +27,7 @@ Read in this order if you are new.
 ## 5. Operate it
 
 - [Operations guide](devops-guide.md): configuration, secrets, database and upgrades, monitoring, day-2 checks.
+- [Kubernetes Helm chart](../deploy/helm/federis/README.md): production Helm chart with HPA, PDB, and NetworkPolicy.
 - [Runbook](runbook.md): health checks, audit key rotation, corpus quality gate, incident response.
 - [HPC & Slurm deployment](hpc-slurm-vllm.md): running Federis in front of Slurm-managed vLLM GPU nodes for research labs.
 

@@ -1,0 +1,70 @@
+global:
+  imageRegistry: ghcr.io/federis-ai
+  imageTag: "latest"
+  imagePullPolicy: IfNotPresent
+
+api:
+  replicaCount: 2
+  image: api
+  port: 4000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  env:
+    FEDERIS_DEPLOYMENT_PROFILE: production
+    FEDERIS_REQUIRE_SECURE_BOOTSTRAP: "true"
+    LOG_LEVEL: info
+  existingSecret: federis-api-secrets
+
+admin:
+  replicaCount: 2
+  image: admin
+  port: 5173
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+chat:
+  replicaCount: 2
+  image: chat
+  port: 5175
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+inferenceGateway:
+  replicaCount: 2
+  image: inference-gateway
+  port: 8081
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
