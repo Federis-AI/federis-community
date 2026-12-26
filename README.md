@@ -63,13 +63,16 @@ This repository is the **Community Edition**: Apache-2.0, free to self-host, mod
 
 ### How Federis compares
 
-| Capability | LLM proxies (LiteLLM, Portkey) | Chat and app builders (Open WebUI, Dify) | **Federis AI** |
-| --- | --- | --- | --- |
-| OpenAI-compatible `/v1/*` proxy | Yes | Partial | **Yes**, through the governance pipeline |
-| Fail-closed OPA policy and sovereignty lanes | Basic or external | Limited | **Core design** |
-| Reversible PII token vault and hallucination scoring | Add-on or partial | Limited | **Built-in pipeline stages** |
-| Tamper-evident hash-chained audit ledger | Logs or external DB | App logs | **Built-in SHA-256 / HMAC chain** |
-| Self-hosted and offline, no telemetry | Varies | Varies | **By design** |
+| Capability | LLM proxies (LiteLLM, Portkey) | Chat & app builders (Open WebUI, Dify) | Proprietary Sovereign AI OS / Appliances | **Federis AI (Community)** |
+| --- | --- | --- | --- | --- |
+| **Open-source & auditable (`Apache-2.0`)** | Yes | Yes | **No (closed-source black box)** | **Yes**, inspectable + Cosign/SBOM/Scorecard |
+| **OpenAI-compatible `/v1/*` drop-in** | Yes | Partial | Limited / proprietary SDKs | **Yes**, through the 9-step governance pipeline |
+| **Fail-closed OPA policy & sovereignty lanes** | Basic or external | Limited | Built-in (opaque) | **Core design** (OPA + Postgres RLS) |
+| **Reversible PII vault & hallucination scoring** | Add-on or partial | Limited | Varies | **Built-in pipeline stages** |
+| **Tamper-evident hash-chained audit ledger** | Logs or external DB | App logs | Proprietary | **Built-in SHA-256 / HMAC chain** |
+| **Standard K8s / Helm / Slurm / Terraform** | Varies | Varies | Appliance / vendor-managed | **Official Helm, Terraform & Slurm guides** |
+
+> Deep dive: [Why Open, Standards-Based Sovereign AI Beats Proprietary Appliances](docs/why-federis.md) · [System Paper](docs/papers/federis-system-paper.md)
 
 ---
 

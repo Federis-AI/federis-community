@@ -1,6 +1,12 @@
 # Federis AI Benchmarks
 
-Reproducible latency, throughput, and safety/PII catch-rate benchmark scripts for Federis AI.
+Reproducible latency, throughput, and safety/PII catch-rate benchmark scripts for Federis AI. See [BASELINE.md](BASELINE.md) for methodology.
+
+## 0. Run All Benchmarks (`run-all.mjs`)
+
+```bash
+node benchmarks/run-all.mjs --out benchmarks/report.md
+```
 
 ## 1. Latency & Throughput (`latency-overhead.mjs`)
 
