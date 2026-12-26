@@ -14,9 +14,11 @@ Read in this order if you are new.
 
 ## 3. Understand it
 
+- [Why Federis](why-federis.md): open, standards-based sovereign AI vs. proprietary AI appliances.
 - [Architecture](architecture.md): request pipeline, boundaries, production reference stack.
 - [Architecture diagrams](architecture-diagram.md): platform, request flow and deployment topology.
 - [Security](security.md): threat model, controls, production hardening.
+- [System paper](papers/federis-system-paper.md): formal architecture, threat model, and evaluation protocol.
 
 ## 4. Build on it
 

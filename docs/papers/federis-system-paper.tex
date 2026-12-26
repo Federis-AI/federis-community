@@ -1,0 +1,34 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{hyperref}
+
+\title{Federis: A Fail-Closed, Cryptographically Auditable Control Plane for Sovereign LLM Inference}
+\author{\IEEEauthorblockN{AI Arsenal Private Limited}
+\IEEEauthorblockA{\url{https://federis.in} \\
+\url{https://github.com/Federis-AI/federis-community}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Enterprise and research deployments of Large Language Models (LLMs) require both drop-in OpenAI-compatible developer ergonomics and strict data sovereignty, fail-closed policy enforcement, pre-prompt PII protection, and tamper-evident auditability. We present \textbf{Federis}, an Apache-2.0 open-source, self-hosted AI control plane that interposes a deterministic nine-step governance pipeline between clients and heterogeneous inference runtimes (vLLM, Triton, Ollama, Ray Serve, Bedrock).
+\end{abstract}
+
+\section{Introduction}
+Organizations in banking, healthcare, government, and academic research increasingly reject opaque proprietary AI appliances, yet standard LLM proxies lack fail-closed policy gates, tenant-isolated retrieval, and tamper-evident audit logs. Federis bridges this gap with an inspectable, standards-based control plane.
+
+\section{Architecture and Nine-Step Pipeline}
+Every \texttt{/v1/chat/completions} and \texttt{/v1/embeddings} request traverses: (1) Identity \& PostgreSQL Row-Level Security (RLS) tenant isolation, (2) Model admission \& circuit-breaker routing, (3) Input guardrails \& reversible PII masking, (4) Model governance gates, (5) Fail-closed Open Policy Agent (OPA) evaluation, (6) Data sovereignty lane checks, (7) Token budgets \& clearance-scoped RAG, (8) Inference execution, and (9) Output verification \& cryptographic audit.
+
+\section{Cryptographic Audit Ledger}
+Each audit event $E_i$ is chained to its predecessor hash $H_{i-1}$:
+\begin{equation}
+H_i = \mathrm{SHA256}\bigl(H_{i-1} \,\|\, \mathrm{canonical}(E_i)\bigr)
+\end{equation}
+Signed anchors $A_k = \mathrm{HMAC}_{K_{\mathrm{audit}}}(H_k)$ enable offline verification of chain integrity.
+
+\section{Reproducible Evaluation}
+Latency overhead (p50/p95/p99), k6 throughput (50--500 RPS), and PII/prompt-injection catch rates are reproducible via \texttt{benchmarks/run-all.mjs}, \texttt{benchmarks/safety-eval.mjs}, and \texttt{benchmarks/k6-load-test.js}.
+
+\end{document}
