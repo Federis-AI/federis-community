@@ -1,0 +1,8 @@
+Federis AI has been deployed!
+
+1. Check pod status:
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. Verify API readiness:
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "federis.fullname" . }}-api {{ .Values.api.port }}:{{ .Values.api.port }}
+   curl -fsS http://localhost:{{ .Values.api.port }}/health/ready

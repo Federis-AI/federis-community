@@ -1,0 +1,13 @@
+{{- $fullName := include "federis.fullname" . -}}
+{{- $labels := include "federis.labels" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}-config
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  FEDERIS_DEPLOYMENT_PROFILE: {{ .Values.api.env.FEDERIS_DEPLOYMENT_PROFILE | quote }}
+  FEDERIS_REQUIRE_SECURE_BOOTSTRAP: {{ .Values.api.env.FEDERIS_REQUIRE_SECURE_BOOTSTRAP | quote }}
+  LOG_LEVEL: {{ .Values.api.env.LOG_LEVEL | quote }}
+  FEDERIS_INFERENCE_GATEWAY_URL: "http://{{ $fullName }}-inference-gateway:{{ .Values.inferenceGateway.port }}"

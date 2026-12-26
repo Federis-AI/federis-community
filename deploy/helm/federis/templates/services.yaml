@@ -23,3 +23,39 @@ spec:
   ports:
     - port: {{ .Values.inferenceGateway.port }}
       targetPort: {{ .Values.inferenceGateway.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullName }}-admin
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: admin
+  ports:
+    - port: {{ .Values.admin.port }}
+      targetPort: {{ .Values.admin.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullName }}-chat
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: chat
+  ports:
+    - port: {{ .Values.chat.port }}
+      targetPort: {{ .Values.chat.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullName }}-multimodal-gateway
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: multimodal-gateway
+  ports:
+    - port: {{ .Values.multimodalGateway.port }}
+      targetPort: {{ .Values.multimodalGateway.port }}
