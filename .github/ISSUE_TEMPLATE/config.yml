@@ -1,11 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security Vulnerability (Private Report)
+  - name: Security Vulnerability
     url: https://github.com/Federis-AI/federis-community/security/advisories/new
-    about: Do NOT open public issues for security vulnerabilities. Report privately or email security@federis.in.
-  - name: Questions, Ideas & Architecture RFCs (Discussions)
-    url: https://github.com/Federis-AI/federis-community/discussions
-    about: Ask setup questions, share sovereign architectures, or discuss new RFCs.
-  - name: Commercial Support & Partnerships (AI Arsenal Private Limited)
-    url: https://federis.in/
-    about: Government/SI partnerships and commercial support.
+    about: Please report security vulnerabilities privately via GitHub Security Advisories.
