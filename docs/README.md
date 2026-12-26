@@ -40,5 +40,6 @@ Read in this order if you are new.
 ## Reference data
 
 - [`compliance/rbi-mrmf-requirement-matrix-2026-10-16.json`](compliance/rbi-mrmf-requirement-matrix-2026-10-16.json): requirement matrix used by the model risk management checks.
+- [Regulatory compliance mapping](compliance-mapping.md): mapping to EU AI Act, NIST AI RMF 1.0, ISO/IEC 42001, and RBI MRMF.
 
 Enterprise Edition modules (Agent Studio, AI Studio, Cloud Fabric, Triton serving and others) are not part of this repository; see [Enterprise Edition (not included)](../README.md#enterprise-edition-not-included).

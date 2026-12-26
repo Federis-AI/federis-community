@@ -13,6 +13,7 @@
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-22%20%7C%2024%2B-339933?style=flat-square" alt="Node.js 22 or 24+" /></a>
   <a href="ROADMAP.md"><img src="https://img.shields.io/badge/Roadmap-Public-00E5C7?style=flat-square" alt="Public Roadmap" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-DCO_Welcome-00D1FF?style=flat-square" alt="PRs Welcome" /></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/Federis-AI/federis-community"><img src="https://api.securityscorecards.dev/projects/github.com/Federis-AI/federis-community/badge" alt="OpenSSF Scorecard" /></a>
 </p>
 
 <p align="center">
