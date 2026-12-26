@@ -21,8 +21,13 @@
   <a href="#key-capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#for-research-institutes--academic-labs">Research &amp; Labs</a> ·
   <a href="#enterprise-edition-not-included">Enterprise Edition</a> ·
   <a href="#documentation">Docs</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/governed-demo.svg" alt="Federis AI 9-step governed pipeline terminal demo: PII masking, prompt-injection blocking, and SHA-256 audit verification" width="100%" />
 </p>
 
 ---
@@ -134,6 +139,23 @@ Then run the 60-second guided governance demo (health, PII masking, prompt-injec
 ```bash
 ./scripts/demo/run-governed-demo.sh
 ```
+
+### 3. Run with local vLLM (GPU nodes)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vllm.yml up --build
+```
+
+---
+
+## For Research Institutes & Academic Labs
+
+Federis Community Edition is **Apache-2.0** licensed for academic, non-profit, and commercial research with zero telemetry:
+
+- **Citable artifact:** See [`CITATION.cff`](CITATION.cff) to cite Federis in papers on AI governance, safety, and sovereign inference.
+- **Open evaluation datasets:** Use [`datasets/banking-validation/`](datasets/banking-validation/) and [`benchmarks/`](benchmarks/README.md) (`latency-overhead.mjs`, `safety-eval.mjs`, `k6-load-test.js`) for reproducible latency and guardrail catch-rate evaluation.
+- **Pluggable Python guardrails:** Drop in custom PyTorch / HuggingFace / LlamaGuard detectors via [`examples/python-guardrail-adapter/`](examples/python-guardrail-adapter/README.md).
+- **HPC & Slurm clusters:** Deploy Federis in front of shared Slurm-managed vLLM nodes using [`docs/hpc-slurm-vllm.md`](docs/hpc-slurm-vllm.md).
 ```
 
 ### 2. Send a governed request

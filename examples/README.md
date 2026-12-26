@@ -70,6 +70,24 @@ See [coding-assistants/README.md](coding-assistants/README.md) to route IDE prom
 
 See [python-guardrail-adapter/README.md](python-guardrail-adapter/README.md) for a pluggable FastAPI PII & prompt-injection adapter.
 
+### 8. LlamaIndex Python (`llama-index-llms-openai`)
+
+```bash
+pip install -r examples/llamaindex-python/requirements.txt
+python3 examples/llamaindex-python/quickstart.py
+```
+
+### 9. CrewAI Python (`crewai`)
+
+```bash
+pip install -r examples/crewai-python/requirements.txt
+python3 examples/crewai-python/quickstart.py
+```
+
+### 10. MCP Tool Governance (`mcp-governance`)
+
+See [mcp-governance/README.md](mcp-governance/README.md) for routing MCP tool calls through Federis `/v1`.
+
 > Note: Lockfiles are intentionally omitted from `examples/` so you can test against your preferred Python virtual environment or Node package manager.
 
 ## What to Observe
