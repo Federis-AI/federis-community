@@ -1,0 +1,54 @@
+# Copyright (c) 2026 AI Arsenal Private Limited.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Overlay that adds a local vLLM OpenAI-compatible runtime and wires
+# Federis's inference-gateway to it.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.vllm.yml up --build
+
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.6.6
+    ports:
+      - "8000:8000"
+    command:
+      - "--model"
+      - "${FEDERIS_VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct}"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    # Uncomment for NVIDIA GPU nodes:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  inference-gateway:
+    build:
+      context: .
+      dockerfile: apps/inference-gateway/Dockerfile
+    depends_on:
+      vllm:
+        condition: service_healthy
+    environment:
+      PORT: 8081
+      HOST: 0.0.0.0
+      FEDERIS_INFERENCE_GATEWAY_MODE: vllm
+      FEDERIS_INFERENCE_GATEWAY_VLLM_URL: http://vllm:8000
+    ports:
+      - "8081:8081"
+    security_opt:
+      - no-new-privileges:true

@@ -221,6 +221,22 @@ jobs:
           - name: multimodal-gateway
             file: apps/multimodal-gateway/Dockerfile
             context: .
+
+  helm-lint:
+    name: helm-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@b9e51907a09c216f16ebe8536097933489208112 # v4.3.0
+        with:
+          version: "v3.17.1"
+      - name: Lint and template Helm chart
+        run: |
+          helm lint deploy/helm/federis
+          helm template federis deploy/helm/federis > /dev/null
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

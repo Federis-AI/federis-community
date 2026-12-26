@@ -13,6 +13,7 @@
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-22%20%7C%2024%2B-339933?style=flat-square" alt="Node.js 22 or 24+" /></a>
   <a href="ROADMAP.md"><img src="https://img.shields.io/badge/Roadmap-Public-00E5C7?style=flat-square" alt="Public Roadmap" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-DCO_Welcome-00D1FF?style=flat-square" alt="PRs Welcome" /></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/Federis-AI/federis-community"><img src="https://api.securityscorecards.dev/projects/github.com/Federis-AI/federis-community/badge" alt="OpenSSF Scorecard" /></a>
 </p>
 
 <p align="center">
@@ -20,8 +21,13 @@
   <a href="#key-capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#for-research-institutes--academic-labs">Research &amp; Labs</a> ·
   <a href="#enterprise-edition-not-included">Enterprise Edition</a> ·
   <a href="#documentation">Docs</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/governed-demo.svg" alt="Federis AI 9-step governed pipeline terminal demo: PII masking, prompt-injection blocking, and SHA-256 audit verification" width="100%" />
 </p>
 
 ---
@@ -57,13 +63,16 @@ This repository is the **Community Edition**: Apache-2.0, free to self-host, mod
 
 ### How Federis compares
 
-| Capability | LLM proxies (LiteLLM, Portkey) | Chat and app builders (Open WebUI, Dify) | **Federis AI** |
-| --- | --- | --- | --- |
-| OpenAI-compatible `/v1/*` proxy | Yes | Partial | **Yes**, through the governance pipeline |
-| Fail-closed OPA policy and sovereignty lanes | Basic or external | Limited | **Core design** |
-| Reversible PII token vault and hallucination scoring | Add-on or partial | Limited | **Built-in pipeline stages** |
-| Tamper-evident hash-chained audit ledger | Logs or external DB | App logs | **Built-in SHA-256 / HMAC chain** |
-| Self-hosted and offline, no telemetry | Varies | Varies | **By design** |
+| Capability | LLM proxies (LiteLLM, Portkey) | Chat & app builders (Open WebUI, Dify) | Proprietary Sovereign AI OS / Appliances | **Federis AI (Community)** |
+| --- | --- | --- | --- | --- |
+| **Open-source & auditable (`Apache-2.0`)** | Yes | Yes | **No (closed-source black box)** | **Yes**, inspectable + Cosign/SBOM/Scorecard |
+| **OpenAI-compatible `/v1/*` drop-in** | Yes | Partial | Limited / proprietary SDKs | **Yes**, through the 9-step governance pipeline |
+| **Fail-closed OPA policy & sovereignty lanes** | Basic or external | Limited | Built-in (opaque) | **Core design** (OPA + Postgres RLS) |
+| **Reversible PII vault & hallucination scoring** | Add-on or partial | Limited | Varies | **Built-in pipeline stages** |
+| **Tamper-evident hash-chained audit ledger** | Logs or external DB | App logs | Proprietary | **Built-in SHA-256 / HMAC chain** |
+| **Standard K8s / Helm / Slurm / Terraform** | Varies | Varies | Appliance / vendor-managed | **Official Helm, Terraform & Slurm guides** |
+
+> Deep dive: [Why Open, Standards-Based Sovereign AI Beats Proprietary Appliances](docs/why-federis.md) · [System Paper](docs/papers/federis-system-paper.md)
 
 ---
 
@@ -118,6 +127,38 @@ Faster start with pre-built images (requires access to `ghcr.io/federis-ai/*`):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up
+```
+
+### 2. Run with local Ollama (1 command, no API keys)
+
+Start Federis alongside a local Ollama container that automatically pulls `llama3.2:3b` (override with `FEDERIS_OLLAMA_MODEL`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
+```
+
+Then run the 60-second guided governance demo (health, PII masking, prompt-injection probe, and audit ledger):
+
+```bash
+./scripts/demo/run-governed-demo.sh
+```
+
+### 3. Run with local vLLM (GPU nodes)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vllm.yml up --build
+```
+
+---
+
+## For Research Institutes & Academic Labs
+
+Federis Community Edition is **Apache-2.0** licensed for academic, non-profit, and commercial research with zero telemetry:
+
+- **Citable artifact:** See [`CITATION.cff`](CITATION.cff) to cite Federis in papers on AI governance, safety, and sovereign inference.
+- **Open evaluation datasets:** Use [`datasets/banking-validation/`](datasets/banking-validation/) and [`benchmarks/`](benchmarks/README.md) (`latency-overhead.mjs`, `safety-eval.mjs`, `k6-load-test.js`) for reproducible latency and guardrail catch-rate evaluation.
+- **Pluggable Python guardrails:** Drop in custom PyTorch / HuggingFace / LlamaGuard detectors via [`examples/python-guardrail-adapter/`](examples/python-guardrail-adapter/README.md).
+- **HPC & Slurm clusters:** Deploy Federis in front of shared Slurm-managed vLLM nodes using [`docs/hpc-slurm-vllm.md`](docs/hpc-slurm-vllm.md).
 ```
 
 ### 2. Send a governed request

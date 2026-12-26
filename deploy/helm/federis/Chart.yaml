@@ -1,0 +1,15 @@
+apiVersion: v2
+name: federis
+description: Production Helm chart for Federis AI Sovereign Control Plane
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://federis.in
+sources:
+  - https://github.com/Federis-AI/federis-community
+keywords:
+  - ai-gateway
+  - llm
+  - governance
+  - opa
+  - guardrails

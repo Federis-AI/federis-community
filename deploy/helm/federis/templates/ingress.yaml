@@ -1,0 +1,59 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullName := include "federis.fullname" . -}}
+{{- $labels := include "federis.labels" . -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}
+  labels:
+    {{- $labels | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    {{- toYaml .Values.ingress.tls | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- if .Values.ingress.hosts.api }}
+    - host: {{ .Values.ingress.hosts.api }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}-api
+                port:
+                  number: {{ .Values.api.port }}
+    {{- end }}
+    {{- if .Values.ingress.hosts.admin }}
+    - host: {{ .Values.ingress.hosts.admin }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}-admin
+                port:
+                  number: {{ .Values.admin.port }}
+    {{- end }}
+    {{- if .Values.ingress.hosts.chat }}
+    - host: {{ .Values.ingress.hosts.chat }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}-chat
+                port:
+                  number: {{ .Values.chat.port }}
+    {{- end }}
+{{- end }}

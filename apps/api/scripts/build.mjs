@@ -6,7 +6,8 @@ rmSync(resolve("dist"), { recursive: true, force: true });
 
 await build({
   entry: {
-    server: "src/server.ts"
+    server: "src/server.ts",
+    "scripts/migrate": "src/scripts/migrate.ts"
   },
   format: ["esm"],
   dts: false,

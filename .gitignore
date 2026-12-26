@@ -48,3 +48,8 @@ id_ed25519*
 *.jks
 credentials.json
 service-account*.json
+
+# Python cache
+__pycache__/
+*.pyc
+.venv/
