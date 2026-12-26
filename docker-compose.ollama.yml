@@ -20,6 +20,16 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    # Uncomment for NVIDIA GPU acceleration:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
 
   ollama-pull:
     image: ollama/ollama:0.6.8
@@ -35,14 +45,16 @@ services:
         echo "Pulling $${FEDERIS_OLLAMA_MODEL} into local Ollama..."
         ollama pull "$${FEDERIS_OLLAMA_MODEL}"
     restart: "no"
+    security_opt:
+      - no-new-privileges:true
 
   api:
     depends_on:
-      ollama:
-        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
     environment:
       FEDERIS_OLLAMA_URL: http://ollama:11434
-      FEDERIS_DEFAULT_MODEL: ${FEDERIS_OLLAMA_MODEL:-llama3.2:3b}
+      FEDERIS_OLLAMA_MODEL: ${FEDERIS_OLLAMA_MODEL:-llama3.2:3b}
 
 volumes:
   ollama-data:
