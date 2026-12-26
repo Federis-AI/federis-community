@@ -1,0 +1,48 @@
+# Copyright (c) 2026 AI Arsenal Private Limited.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Overlay that adds a local Ollama runtime and auto-pulls a small model
+# so you can test Federis end-to-end on one machine with zero external API keys.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
+
+services:
+  ollama:
+    image: ollama/ollama:0.6.8
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  ollama-pull:
+    image: ollama/ollama:0.6.8
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      FEDERIS_OLLAMA_MODEL: ${FEDERIS_OLLAMA_MODEL:-llama3.2:3b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Pulling $${FEDERIS_OLLAMA_MODEL} into local Ollama..."
+        ollama pull "$${FEDERIS_OLLAMA_MODEL}"
+    restart: "no"
+
+  api:
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      FEDERIS_OLLAMA_URL: http://ollama:11434
+      FEDERIS_DEFAULT_MODEL: ${FEDERIS_OLLAMA_MODEL:-llama3.2:3b}
+
+volumes:
+  ollama-data:

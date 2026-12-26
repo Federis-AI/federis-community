@@ -120,6 +120,21 @@ Faster start with pre-built images (requires access to `ghcr.io/federis-ai/*`):
 docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up
 ```
 
+### 2. Run with local Ollama (1 command, no API keys)
+
+Start Federis alongside a local Ollama container that automatically pulls `llama3.2:3b` (override with `FEDERIS_OLLAMA_MODEL`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
+```
+
+Then run the 60-second guided governance demo (health, PII masking, prompt-injection probe, and audit ledger):
+
+```bash
+./scripts/demo/run-governed-demo.sh
+```
+```
+
 ### 2. Send a governed request
 
 Send an OpenAI-compatible chat completion through the governance pipeline:
