@@ -19,7 +19,9 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: db-migrate
     spec:
-      serviceAccountName: {{ $fullName }}
+      # Pre-install hooks execute before chart-managed ServiceAccounts exist;
+      # migrations only talk to PostgreSQL and need no Kubernetes API token.
+      automountServiceAccountToken: false
       restartPolicy: OnFailure
       securityContext:
         runAsNonRoot: true
@@ -37,3 +39,10 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

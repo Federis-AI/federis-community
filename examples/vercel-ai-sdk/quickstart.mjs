@@ -1,7 +1,9 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText } from "ai";
 
-const baseUrl = (process.env.FEDERIS_BASE_URL ?? "http://localhost:4000").replace(/\/$/, "");
+const baseUrl = (process.env.FEDERIS_BASE_URL ?? "http://localhost:4000")
+  .replace(/\/+$/, "")
+  .replace(/\/v1$/, "");
 const apiKey = process.env.FEDERIS_API_KEY ?? "local-demo-key";
 const userId = process.env.FEDERIS_USER_ID ?? "admin-fc28dc13";
 const model = process.env.FEDERIS_MODEL ?? "federis-secure-mini";

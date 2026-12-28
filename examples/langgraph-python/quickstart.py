@@ -11,7 +11,7 @@ class AgentState(TypedDict):
     answer: str
 
 
-BASE_URL = os.getenv("FEDERIS_BASE_URL", "http://localhost:4000").rstrip("/")
+BASE_URL = os.getenv("FEDERIS_BASE_URL", "http://localhost:4000").rstrip("/").removesuffix("/v1")
 API_KEY = os.getenv("FEDERIS_API_KEY", "local-demo-key")
 USER_ID = os.getenv("FEDERIS_USER_ID", "admin-fc28dc13")
 MODEL = os.getenv("FEDERIS_MODEL", "federis-secure-mini")

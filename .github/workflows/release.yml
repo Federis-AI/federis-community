@@ -108,8 +108,21 @@ jobs:
         with:
           version: "v3.17.1"
       - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: printf '%s' "${GITHUB_TOKEN}" | helm registry login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
       - name: Package and push Helm chart
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          helm package deploy/helm/federis --destination /tmp/charts
+          set -euo pipefail
+          raw_version="${INPUT_TAG:-${REF_NAME}}"
+          chart_version="${raw_version#v}"
+          if printf '%s' "${chart_version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            helm package deploy/helm/federis --version "${chart_version}" --app-version "${chart_version}" --destination /tmp/charts
+          else
+            helm package deploy/helm/federis --destination /tmp/charts
+          fi
           helm push /tmp/charts/federis-*.tgz oci://ghcr.io/federis-ai/charts

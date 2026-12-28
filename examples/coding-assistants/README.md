@@ -10,13 +10,15 @@ Point IDE coding assistants at Federis AI so all developer prompts pass through 
     {
       "title": "Federis Governed Model",
       "provider": "openai",
-      "model": "llama3.2:3b",
+      "model": "federis-secure-mini",
       "apiBase": "http://localhost:4000/v1",
       "apiKey": "YOUR_FEDERIS_API_KEY"
     }
   ]
 }
 ```
+
+> Replace `federis-secure-mini` with any model registered as `ACTIVE` in the Federis Admin Console (for example, `llama3.2:3b` after registering your local Ollama endpoint).
 
 ## Cursor / Cline
 

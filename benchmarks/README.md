@@ -2,6 +2,8 @@
 
 Reproducible latency, throughput, and safety/PII catch-rate benchmark scripts for Federis AI. See [BASELINE.md](BASELINE.md) for methodology.
 
+> **Rate limit note:** The default `docker-compose.yml` stack sets `FEDERIS_RATE_LIMIT_MAX=20` per minute on `/v1/chat/completions`. `run-all.mjs` defaults to 10 chat requests + 2 warmup + 6 safety cases (18 total) to stay within that budget; raise `FEDERIS_RATE_LIMIT_MAX` (e.g., `10000`) before running high-volume `latency-overhead.mjs` or `k6-load-test.js` runs.
+
 ## 0. Run All Benchmarks (`run-all.mjs`)
 
 ```bash

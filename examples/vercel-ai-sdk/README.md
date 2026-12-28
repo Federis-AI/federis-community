@@ -4,5 +4,5 @@ Use Federis AI as a governed OpenAI-compatible provider with the Vercel AI SDK (
 
 ```bash
 npm install
-FEDERIS_BASE_URL=http://localhost:4000/v1 FEDERIS_API_KEY=your-key node quickstart.mjs
+FEDERIS_BASE_URL=http://localhost:4000 FEDERIS_API_KEY=local-demo-key node quickstart.mjs
 ```

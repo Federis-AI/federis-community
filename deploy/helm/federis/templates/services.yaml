@@ -47,6 +47,7 @@ spec:
   ports:
     - port: {{ .Values.chat.port }}
       targetPort: {{ .Values.chat.port }}
+{{- if .Values.multimodalGateway.enabled }}
 ---
 apiVersion: v1
 kind: Service
@@ -59,3 +60,4 @@ spec:
   ports:
     - port: {{ .Values.multimodalGateway.port }}
       targetPort: {{ .Values.multimodalGateway.port }}
+{{- end }}

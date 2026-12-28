@@ -34,13 +34,18 @@ Check the assigned compute node with `squeue -u $USER` (e.g., `gpu-node-04`).
 
 ## 2. Run Federis on a Service Node (Rootless Docker or Apptainer)
 
-### Option A: Rootless Docker Compose
+### Option A: Rootless Docker Compose + External Slurm vLLM Node
+
+Start the control-plane stack (`postgres`, `migrate`, `api`, `web`, `chat`) and run `inference-gateway` pointing at the Slurm compute node's `/v1/chat/completions` endpoint:
 
 ```bash
-export FEDERIS_INFERENCE_GATEWAY_MODE=vllm
-export FEDERIS_INFERENCE_GATEWAY_VLLM_URL="http://gpu-node-04:8000"
-docker compose up -d
+export VLLM_ENDPOINT="http://gpu-node-04:8000/v1/chat/completions"
+
+docker compose -f docker-compose.yml -f docker-compose.vllm.yml up -d --no-deps inference-gateway \
+  && docker compose up -d
 ```
+
+To override the vLLM URL from `docker-compose.vllm.yml` without running a local `vllm` container, pass `FEDERIS_INFERENCE_GATEWAY_MODE=vllm_openai` and `FEDERIS_INFERENCE_GATEWAY_VLLM_URL="${VLLM_ENDPOINT}"` to `inference-gateway`, and set `FEDERIS_INFERENCE_FABRIC_MODE=gateway` and `FEDERIS_INFERENCE_GATEWAY_URL=http://inference-gateway:8081` on `api` (or register `http://gpu-node-04:8000/v1` directly in the Admin Console model catalog).
 
 ### Option B: Air-Gapped Apptainer / Singularity
 
@@ -54,7 +59,8 @@ apptainer build federis-inference-gateway.sif docker://ghcr.io/federis-ai/infere
 Run on the cluster service node:
 
 ```bash
-apptainer exec --env FEDERIS_INFERENCE_GATEWAY_MODE=vllm,FEDERIS_INFERENCE_GATEWAY_VLLM_URL=http://gpu-node-04:8000 \
+apptainer exec \
+  --env FEDERIS_INFERENCE_GATEWAY_MODE=vllm_openai,FEDERIS_INFERENCE_GATEWAY_VLLM_URL=http://gpu-node-04:8000/v1/chat/completions \
   federis-inference-gateway.sif node dist/server.js
 ```
 

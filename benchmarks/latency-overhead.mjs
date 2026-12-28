@@ -14,8 +14,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 
 function parseArgs(argv) {
+  const baseUrl = (process.env.FEDERIS_BASE_URL ?? "http://localhost:4000")
+    .replace(/\/+$/, "")
+    .replace(/\/v1$/, "");
+  let explicitUrl = false;
   const opts = {
-    url: "http://localhost:4000/health/ready",
+    url: `${baseUrl}/health/ready`,
     method: "GET",
     body: null,
     bearer: process.env.FEDERIS_API_KEY ?? "local-demo-key",
@@ -33,6 +37,7 @@ function parseArgs(argv) {
     const next = argv[i + 1];
     if (arg === "--url" && next) {
       opts.url = next;
+      explicitUrl = true;
       i += 1;
     } else if (arg === "--method" && next) {
       opts.method = next.toUpperCase();
@@ -68,7 +73,7 @@ function parseArgs(argv) {
   }
 
   if (opts.preset === "governed-chat") {
-    opts.url = "http://localhost:4000/v1/chat/completions";
+    if (!explicitUrl) opts.url = `${baseUrl}/v1/chat/completions`;
     opts.method = "POST";
     opts.body = JSON.stringify({
       model: process.env.FEDERIS_MODEL ?? "federis-secure-mini",

@@ -129,36 +129,24 @@ Faster start with pre-built images (requires access to `ghcr.io/federis-ai/*`):
 docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up
 ```
 
-### 2. Run with local Ollama (1 command, no API keys)
-
-Start Federis alongside a local Ollama container that automatically pulls `llama3.2:3b` (override with `FEDERIS_OLLAMA_MODEL`):
+**With local Ollama (1 command, no API keys):** starts a local Ollama container, automatically pulls `llama3.2:3b` (override with `FEDERIS_OLLAMA_MODEL`), and points `api` at `http://ollama:11434`:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.ollama.yml up --build
 ```
 
-Then run the 60-second guided governance demo (health, PII masking, prompt-injection probe, and audit ledger):
+Then run the 60-second guided governance demo (health, PII masking, prompt-injection probe, and audit ledger verification):
 
 ```bash
 ./scripts/demo/run-governed-demo.sh
 ```
 
-### 3. Run with local vLLM (GPU nodes)
+> The demo defaults to the bundled `federis-secure-mini` model so it passes immediately on a clean stack; register `llama3.2:3b` (`http://ollama:11434`) as `ACTIVE` in the Admin Console and set `FEDERIS_MODEL=llama3.2:3b` to route live completions through Ollama.
+
+**With local vLLM (GPU nodes):** starts a vLLM OpenAI-compatible runtime and wires `inference-gateway` and `api` to it:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.vllm.yml up --build
-```
-
----
-
-## For Research Institutes & Academic Labs
-
-Federis Community Edition is **Apache-2.0** licensed for academic, non-profit, and commercial research with zero telemetry:
-
-- **Citable artifact:** See [`CITATION.cff`](CITATION.cff) to cite Federis in papers on AI governance, safety, and sovereign inference.
-- **Open evaluation datasets:** Use [`datasets/banking-validation/`](datasets/banking-validation/) and [`benchmarks/`](benchmarks/README.md) (`latency-overhead.mjs`, `safety-eval.mjs`, `k6-load-test.js`) for reproducible latency and guardrail catch-rate evaluation.
-- **Pluggable Python guardrails:** Drop in custom PyTorch / HuggingFace / LlamaGuard detectors via [`examples/python-guardrail-adapter/`](examples/python-guardrail-adapter/README.md).
-- **HPC & Slurm clusters:** Deploy Federis in front of shared Slurm-managed vLLM nodes using [`docs/hpc-slurm-vllm.md`](docs/hpc-slurm-vllm.md).
 ```
 
 ### 2. Send a governed request
@@ -224,6 +212,17 @@ Register `http://localhost:8000/v1` as a vLLM engine in the Admin Console. Ollam
 
 - [`examples/`](examples/README.md): runnable OpenAI Python, OpenAI TypeScript and LangChain scripts that send governed requests and verify the audit chain.
 - [`.devcontainer/`](.devcontainer/devcontainer.json): open the repository in GitHub Codespaces or a VS Code dev container, preconfigured for Node 22 and `pnpm@10.13.1`.
+
+---
+
+## For Research Institutes & Academic Labs
+
+Federis Community Edition is **Apache-2.0** licensed for academic, non-profit, and commercial research with zero telemetry:
+
+- **Citable artifact:** See [`CITATION.cff`](CITATION.cff) to cite Federis in papers on AI governance, safety, and sovereign inference.
+- **Open evaluation datasets:** Use [`datasets/banking-validation/`](datasets/banking-validation/) and [`benchmarks/`](benchmarks/README.md) (`latency-overhead.mjs`, `safety-eval.mjs`, `k6-load-test.js`) for reproducible latency and guardrail catch-rate evaluation.
+- **Pluggable Python guardrails:** Drop in custom PyTorch / HuggingFace / LlamaGuard detectors via [`examples/python-guardrail-adapter/`](examples/python-guardrail-adapter/README.md).
+- **HPC & Slurm clusters:** Deploy Federis in front of shared Slurm-managed vLLM nodes using [`docs/hpc-slurm-vllm.md`](docs/hpc-slurm-vllm.md).
 
 ---
 
