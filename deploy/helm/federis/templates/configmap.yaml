@@ -1,0 +1,13 @@
+{{- $fullName := include "federis.fullname" . -}}
+{{- $labels := include "federis.labels" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}-config
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  FEDERIS_INFERENCE_GATEWAY_URL: "http://{{ $fullName }}-inference-gateway:{{ .Values.inferenceGateway.port }}"
+  {{- range $k, $v := .Values.api.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

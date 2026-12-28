@@ -1,0 +1,125 @@
+global:
+  imageRegistry: ghcr.io/federis-ai
+  imageTag: "latest"
+  imagePullPolicy: IfNotPresent
+
+api:
+  replicaCount: 2
+  image: api
+  port: 4000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  # Valid FEDERIS_DEPLOYMENT_PROFILE values: local-demo, air-gapped, on-prem, private-cloud
+  env:
+    FEDERIS_DEPLOYMENT_PROFILE: private-cloud
+    FEDERIS_REQUIRE_SECURE_BOOTSTRAP: "true"
+    FEDERIS_BOOTSTRAP_DATA_MODE: external
+    FEDERIS_AUTH_MODE: keycloak
+    FEDERIS_INFERENCE_FABRIC_MODE: gateway
+    FEDERIS_AUDIT_VAULT_MODE: filesystem
+    FEDERIS_AUDIT_VAULT_DIR: /var/lib/federis/audit-vault
+    FEDERIS_AUDIT_ANCHOR_SIGNING_MODE: hmac-sha256
+    FEDERIS_AUDIT_ANCHOR_MIRROR_MODE: file
+    FEDERIS_AUDIT_ANCHOR_MIRROR_PATH: /var/lib/federis/audit-vault/anchor-mirror.ndjson
+    LOG_LEVEL: info
+  existingSecret: federis-api-secrets
+  persistence:
+    # Enable a ReadWriteMany (or single-replica ReadWriteOnce) PVC in production
+    # so the filesystem audit vault persists across pod restarts.
+    enabled: false
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+
+admin:
+  replicaCount: 2
+  image: admin
+  port: 5173
+  env:
+    VITE_FEDERIS_API_BASE_URL: ""
+    VITE_FEDERIS_AUTH_MODE: keycloak
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+chat:
+  replicaCount: 2
+  image: chat
+  port: 5175
+  env:
+    VITE_FEDERIS_API_BASE_URL: ""
+    VITE_FEDERIS_AUTH_MODE: keycloak
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+inferenceGateway:
+  replicaCount: 2
+  image: inference-gateway
+  port: 8081
+  env:
+    FEDERIS_INFERENCE_GATEWAY_HOST: "0.0.0.0"
+    FEDERIS_INFERENCE_GATEWAY_PORT: "8081"
+    FEDERIS_INFERENCE_GATEWAY_MODE: vllm_openai
+  existingSecret: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+multimodalGateway:
+  enabled: true
+  replicaCount: 1
+  image: multimodal-gateway
+  port: 8090
+  env:
+    PORT: "8090"
+    MULTIMODAL_GATEWAY_TIKA_URL: "http://tika:9998"
+  existingSecret: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    api: api.federis.local
+    admin: admin.federis.local
+    chat: chat.federis.local
+  tls: []
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
