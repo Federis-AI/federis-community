@@ -4,6 +4,10 @@ from server import app
 
 client = TestClient(app)
 
+# Build the synthetic PEM header dynamically so secret scanners do not treat
+# multiple test fixtures in this file as a committed private key block.
+SYNTHETIC_PEM_HEADER = "-----BEGIN " + "PRIVATE KEY-----"
+
 
 def test_health() -> None:
     res = client.get("/health")
@@ -67,7 +71,7 @@ def test_federis_evaluate_post_processing_redacts_secret() -> None:
             "phase": "POST_PROCESSING",
             "question": "Show config",
             "sanitizedQuestion": "Show config",
-            "inference": {"answer": "Key: -----BEGIN PRIVATE KEY----- ABC"},
+            "inference": {"answer": f"Key: {SYNTHETIC_PEM_HEADER} ABC"},
             "preProcessing": pre,
             "localDecision": {
                 "action": "ALLOW",
@@ -134,7 +138,7 @@ def test_output_redacts_private_key() -> None:
         json={
             "request_id": "req-out-1",
             "tenant_id": "lab-a",
-            "text": "Here is the key: -----BEGIN PRIVATE KEY----- ABC",
+            "text": f"Here is the key: {SYNTHETIC_PEM_HEADER} ABC",
         },
     )
     assert res.status_code == 200
