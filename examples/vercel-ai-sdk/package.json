@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "@ai-sdk/openai": "^1.0.0",
-    "ai": "^4.0.0"
+    "ai": "^5.0.52"
   }
 }
