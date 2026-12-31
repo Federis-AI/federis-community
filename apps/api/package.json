@@ -46,7 +46,7 @@
     "pdf-parse": "^2.4.5",
     "pg": "^8.23.0",
     "redis": "^6.4.0",
-    "ssh2-sftp-client": "^12.1.1",
+    "ssh2-sftp-client": "^13.0.1",
     "undici": "^7.30.0",
     "zod": "^4.6.7"
   },
